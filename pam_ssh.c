@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.27 2002/04/09 00:22:30 akorty Exp $
+ * $Id: pam_ssh.c,v 1.28 2002/04/09 00:45:20 akorty Exp $
  */
 
 
@@ -245,7 +245,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
 	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV,
 	    0);
 
-	keyfiles = DEF_KEYFILES;
+	keyfiles = NULL;
 	options = 0;
 	for (; argc; argc--, argv++)
 		if (strncmp(*argv, OPT_KEYFILES "=", sizeof OPT_KEYFILES)
@@ -280,12 +280,13 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
 		return PAM_SERVICE_ERR;
 	}
 	authenticated = 0;
-	keyfiles = strdup(keyfiles);
+	keyfiles = strdup(keyfiles ? keyfiles : DEF_KEYFILES);
 	for (file = strtok(keyfiles, SEP_KEYFILES); file;
 	     file = strtok(NULL, SEP_KEYFILES))
 		if (auth_via_key(pamh, file, dotdir, pwent, pass) ==
 		    PAM_SUCCESS)
 			authenticated++;
+	free(dotdir);
 	free(keyfiles);
 	if (!authenticated)
 		return PAM_AUTH_ERR;
@@ -319,6 +320,7 @@ PAM_EXTERN int
 pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
     const char **argv)
 {
+	char *agent_pid;		/* copy of agent PID */
 	char *agent_socket;		/* agent socket */
 	char *env_end;			/* end of env */
 	FILE *env_read;			/* env data source */
@@ -460,14 +462,17 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 			return PAM_SERVICE_ERR;
 		} else if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_PID_SUFFIX)], ENV_PID_SUFFIX) == 0 &&
+		    ((agent_pid = strdup(env_value)) == NULL ||
 		    (retval = pam_set_data(pamh, "ssh_agent_pid",
-		    env_value, ssh_cleanup)) != PAM_SUCCESS) {
+		    agent_pid, ssh_cleanup)) != PAM_SUCCESS)) {
 			if (start_agent)
 				(void) pclose(env_read);
 			else
 				(void) fclose(env_read);
 			if (env_write >= 0)
 				(void) close(env_write);
+			if (agent_pid)
+				free(agent_pid);
 			if (agent_socket)
 				free(agent_socket);
 			free(per_agent);
