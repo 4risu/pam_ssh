@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.24 2001/08/27 03:18:18 akorty Exp $
+ * $Id: pam_ssh.c,v 1.25 2001/09/18 01:40:28 akorty Exp $
  */
 
 
@@ -53,7 +53,11 @@
 #define	PAM_SM_AUTH
 #define	PAM_SM_SESSION
 #include <security/pam_modules.h>
-#include <security/pam_mod_misc.h>
+#ifdef HAVE_PAM_MOD_MISC
+# include <security/pam_mod_misc.h>
+#else
+# include <pam_mod_misc.h>
+#endif
 
 #include <openssl/dsa.h>
 #include <openssl/evp.h>
@@ -235,6 +239,9 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
 	int retval;			/* from calls */
 	const char *user;		/* username */
 
+	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV,
+	    0);
+
 	keyfiles = DEF_KEYFILES;
 	options = 0;
 	for (; argc; argc--, argv++)
@@ -324,6 +331,9 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 	uid_t saved_uid;		/* caller's uid */
 	int start_agent;		/* start agent? */
 	const char *tty;		/* tty or display name */
+
+	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV,
+	    0);
 
 	/* dump output of ssh-agent in ~/.ssh */
 	if ((retval = pam_get_data(pamh, "ssh_passwd_entry",
@@ -501,20 +511,12 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 		return PAM_SESSION_ERR;
 	}
 
-<<<<<<<<<<<<<< variant A
 	if (start_agent && (retval = add_keys(pamh, agent_socket))
->>>>>>>>>>>>>> variant B
-/*	if (start_agent && (retval = add_keys(pamh, agent_socket))
-======= end of combination
 	    != PAM_SUCCESS) {
 		free(per_agent);
 		return retval;
 	}
 	free(agent_socket);
-<<<<<<<<<<<<<< variant A
->>>>>>>>>>>>>> variant B
-*/
-======= end of combination
 
 	/* if we couldn't access the per-agent file, don't link a
            per-session filename to it */
@@ -552,12 +554,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 	free(per_agent);
 	free(per_session);
 
-<<<<<<<<<<<<<< variant A
->>>>>>>>>>>>>> variant B
-    retval =  add_keys(pamh, agent_socket);
-    free(agent_socket);
-
-======= end of combination
 	return PAM_SUCCESS;
 }
 
