@@ -1,8 +1,9 @@
-$Id: NEWS,v 1.7 2004/02/19 20:49:27 akorty Exp $
+$Id: NEWS,v 1.8 2004/02/20 21:18:38 akorty Exp $
 
 Version 1.9
 ===========
 
+Code cleanup release.  Updated OpenSSH compatibility code to 3.7.1p2.
 Updated for newer Autoconf and Automake.  Plus we use Autoheader now.
 
 Version 1.8
