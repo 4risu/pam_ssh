@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.31 2002/04/09 03:02:44 akorty Exp $
+ * $Id: pam_ssh.c,v 1.32 2002/08/09 14:55:49 akorty Exp $
  */
 
 
@@ -71,12 +71,30 @@
 #include "log.h"
 #include "pam_ssh.h"
 
+#if HAVE_OPENPAM
+# define pam_ssh_log openpam_log
+#else
+# define pam_ssh_log syslog
+#endif
+
+enum {
+	PAM_OPT_KEYFILES = PAM_OPT_STD_MAX
+};
+
+static struct opttab other_options[] = {
+	{ "keyfiles",	PAM_OPT_KEYFILES },
+	{ NULL, 0 }
+};
+
+static void key_cleanup(pam_handle_t *, void *, int);
+static void ssh_cleanup(pam_handle_t *, void *, int);
+
 /*
  * Generic cleanup function for OpenSSH "Key" type.
  */
 
-void
-key_cleanup(pam_handle_t *pamh, void *data, int error_status)
+static void
+key_cleanup(pam_handle_t *pamh __unused, void *data, int err __unused)
 {
 	if (data)
 		key_free(data);
@@ -87,8 +105,8 @@ key_cleanup(pam_handle_t *pamh, void *data, int error_status)
  * Generic PAM cleanup function for this module.
  */
 
-void
-ssh_cleanup(pam_handle_t *pamh, void *data, int error_status)
+static void
+ssh_cleanup(pam_handle_t *pamh __unused, void *data, int err __unused)
 {
 	if (data)
 		free(data);
@@ -118,19 +136,18 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 	/* locate the user's private key file */
 
 	if (!asprintf(&path, "%s/%s", dir, file)) {
-		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		return PAM_SERVICE_ERR;
 	}
-
-	saved_uid = getuid();
 
 	/* Try to decrypt the private key with the passphrase provided.  If
 	   success, the user is authenticated. */
 
 	comment = NULL;
-	(void) setreuid(user->pw_uid, saved_uid);
+	if ((retval = openpam_borrow_cred(pamh, user)) != PAM_SUCCESS)
+		return retval;
 	key = key_load_private(path, pass, &comment);
-	(void) setuid(saved_uid);
+	openpam_restore_cred(pamh);
 	free(path);
 	if (!comment)
 		comment = strdup(file);
@@ -143,7 +160,7 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
            phase */
 
 	if (!asprintf(&data_name, "ssh_private_key_%d", index)) {
-		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		free(comment);
 		return PAM_SERVICE_ERR;
 	}
@@ -155,7 +172,7 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 		return retval;
 	}
 	if (!asprintf(&data_name, "ssh_key_comment_%d", index)) {
-		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		free(comment);
 		return PAM_SERVICE_ERR;
 	}
@@ -190,7 +207,7 @@ add_keys(pam_handle_t *pamh, char *socket)
 	/* connect to the agent */
 
 	if (!(ac = ssh_get_authentication_connection(socket))) {
-		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, socket);
+		pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME, socket);
 		return PAM_SESSION_ERR;
 	}
 
@@ -199,7 +216,7 @@ add_keys(pam_handle_t *pamh, char *socket)
 	final = 0;
 	for (index = 0; ; index++) {
 		if (!asprintf(&data_name, "ssh_private_key_%d", index)) {
-			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+			pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 			ssh_close_authentication_connection(ac);
 			return PAM_SERVICE_ERR;
 		}
@@ -208,7 +225,7 @@ add_keys(pam_handle_t *pamh, char *socket)
 		if (retval != PAM_SUCCESS)
 			break;
 		if (!asprintf(&data_name, "ssh_key_comment_%d", index)) {
-			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+			pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 			ssh_close_authentication_connection(ac);
 			return PAM_SERVICE_ERR;
 		}
@@ -228,14 +245,23 @@ add_keys(pam_handle_t *pamh, char *socket)
 
 
 PAM_EXTERN int
-pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
+pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
     const char **argv)
 {
 	int authenticated;		/* user authenticated? */
 	char *dotdir;			/* .ssh dir name */
 	char *file;			/* current key file */
 	char *keyfiles;			/* list of key files to add */
+#if HAVE_OPENPAM
+	const char *kfspec;		/* list of key files to add */
+#endif
+#if HAVE_PAM_STD_OPTION
+	char *kfspec;			/* list of key files to add */
+	struct options options_struct;	/* options for pam_get_pass() */
+	struct options *options;	/* pointer for compatibility */
+#else
 	int options;			/* options for pam_get_pass() */
+#endif
 	const char *pass;		/* passphrase */
 	const struct passwd *pwent;	/* user's passwd entry */
 	struct passwd *pwent_keep;	/* our own copy */
@@ -246,6 +272,22 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
 	    0);
 
 	keyfiles = NULL;
+#if HAVE_OPENPAM
+	if ((kfspec = openpam_get_option(pamh, OPT_KEYFILES)) != NULL) {
+		if ((kfspec = strchr(kfspec, '=')) == NULL) {
+			openpam_log(PAM_LOG_ERROR, "invalid keyfile list");
+			return PAM_SERVICE_ERR;
+		}
+		++kfspec;
+	} else {
+		kfspec = DEF_KEYFILES;
+	}
+#elif HAVE_PAM_STD_OPTION
+	pam_std_option(&options_struct, other_options, argc, argv);
+	if (!pam_test_option(&options_struct, PAM_OPT_KEYFILES, &kfspec))
+		kfspec = DEF_KEYFILES;
+	options = &options_struct;
+#else
 	options = 0;
 	for (; argc; argc--, argv++)
 		if (strncmp(*argv, OPT_KEYFILES "=", sizeof OPT_KEYFILES)
@@ -256,17 +298,23 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
 			options |= PAM_OPT_TRY_FIRST_PASS;
 		else if (strcmp(*argv, OPT_USE_FIRST_PASS) == 0)
 			options |= PAM_OPT_USE_FIRST_PASS;
-	
+#endif
 
 	if ((retval = pam_get_user(pamh, &user, NULL)) != PAM_SUCCESS)
 		return retval;
-	if (!((pwent = getpwnam(user)) && pwent->pw_dir))
+	if (!(user && (pwent = getpwnam(user)) && pwent->pw_dir &&
+	    *pwent->pw_dir))
 		return PAM_AUTH_ERR;
 
 	/* pass prompt message to application and receive passphrase */
 
+#if HAVE_OPENPAM
+	if ((retval = pam_get_authtok(pamh, PAM_AUTHTOK, &pass,
+	    NEED_PASSPHRASE)) != PAM_SUCCESS)
+#else
 	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, options))
 	    != PAM_SUCCESS)
+#endif
 		return retval;
 
 	OpenSSL_add_all_algorithms(); /* required for DSA */
@@ -276,11 +324,15 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
            session phase */
 
 	if (!asprintf(&dotdir, "%s/%s", pwent->pw_dir, SSH_CLIENT_DIR)) {
-		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		return PAM_SERVICE_ERR;
 	}
 	authenticated = 0;
+#if HAVE_OPENPAM || HAVE_PAM_STD_OPTION
+	keyfiles = strdup(kfspec);
+#else
 	keyfiles = strdup(keyfiles ? keyfiles : DEF_KEYFILES);
+#endif
 	for (file = strtok(keyfiles, SEP_KEYFILES); file;
 	     file = strtok(NULL, SEP_KEYFILES))
 		if (auth_via_key(pamh, file, dotdir, pwent, pass) ==
@@ -295,7 +347,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
            save it for the session phase */
 
 	if (!(pwent_keep = malloc(sizeof *pwent))) {
-		syslog(LOG_CRIT, "%m");
+		pam_ssh_log(LOG_CRIT, "%m");
 		return PAM_SERVICE_ERR;
 	}
 	(void) memcpy(pwent_keep, pwent, sizeof *pwent_keep);
@@ -310,15 +362,16 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc,
 
 
 PAM_EXTERN int
-pam_sm_setcred(pam_handle_t *pamh, int flags, int argc, const char **argv)
+pam_sm_setcred(pam_handle_t *pamh __unused, int flags __unused,
+    int argc __unused, const char **argv __unused)
 {
 	return PAM_SUCCESS;
 }
 
 
 PAM_EXTERN int
-pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
-    const char **argv)
+pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
+    int argc __unused, const char **argv __unused)
 {
 	char *agent_pid;		/* copy of agent PID */
 	char *agent_socket;		/* agent socket */
@@ -363,7 +416,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 	(void) gethostname(hname, sizeof hname);
 	if (asprintf(&per_agent, "%s/.ssh/agent-%s", pwent->pw_dir, hname)
 	    == -1) {
-		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		return PAM_SERVICE_ERR;
 	}
 
@@ -379,8 +432,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 	/* take on the user's privileges for writing files and starting the
            agent */
 
-	saved_uid = geteuid();
-	(void) seteuid(pwent->pw_uid);
+	if ((retval = openpam_borrow_cred(pamh, pwent)) != PAM_SUCCESS)
+		return retval;
 
 	/* Try to create the per-agent file or open it for reading if it
            exists.  If we can't do either, we won't try to link a
@@ -394,17 +447,16 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 		no_link = 1;
 	if (env_read) {
 		start_agent = 0;
-		(void) seteuid(saved_uid);
+		openpam_restore_cred(pamh);
 	} else {
 		start_agent = 1;
 		env_read = popen(SSH_AGENT, "r");
-		(void) seteuid(saved_uid);
+		openpam_restore_cred(pamh);
 		if (!env_read) {
-			syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME,
+			pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME,
 			    SSH_AGENT);
 			if (env_write >= 0)
 				(void) close(env_write);
-			free(per_agent);
 			return PAM_SESSION_ERR;
 		}
 	}
@@ -436,7 +488,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 				(void) close(env_write);
 			if (agent_socket)
 				free(agent_socket);
-			free(per_agent);
 			return PAM_SERVICE_ERR;
 		}
 
@@ -449,7 +500,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 		if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_SOCKET_SUFFIX)], ENV_SOCKET_SUFFIX) == 0 &&
 		    !(agent_socket = strdup(env_value))) {
-			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+			pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 			if (start_agent)
 				(void) pclose(env_read);
 			else
@@ -458,7 +509,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 				(void) close(env_write);
 			if (agent_socket)
 				free(agent_socket);
-			free(per_agent);
 			return PAM_SERVICE_ERR;
 		} else if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_PID_SUFFIX)], ENV_PID_SUFFIX) == 0 &&
@@ -475,7 +525,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 				free(agent_pid);
 			if (agent_socket)
 				free(agent_socket);
-			free(per_agent);
 			return retval;
 		}
 
@@ -486,44 +535,38 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 	if (start_agent) {
 		switch (retval = pclose(env_read)) {
 		case -1:
-			syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME,
+			pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME,
 			    SSH_AGENT);
 			if (agent_socket)
 				free(agent_socket);
-			free(per_agent);
 			return PAM_SESSION_ERR;
 		case 0:
 			break;
 		case 127:
-			syslog(LOG_ERR, "%s: cannot execute %s",
+			pam_ssh_log(LOG_ERR, "%s: cannot execute %s",
 			    MODULE_NAME, SSH_AGENT);
 			if (agent_socket)
 				free(agent_socket);
-			free(per_agent);
 			return PAM_SESSION_ERR;
 		default:
-			syslog(LOG_ERR, "%s: %s exited %s %d", MODULE_NAME,
-			    SSH_AGENT, WIFSIGNALED(retval) ? "on signal" :
-			    "with status", WIFSIGNALED(retval) ?
-			    WTERMSIG(retval) : WEXITSTATUS(retval));
+			pam_ssh_log(LOG_ERR, "%s: %s exited %s %d",
+			    MODULE_NAME, SSH_AGENT, WIFSIGNALED(retval) ?
+			    "on signal" : "with status",
+			    WIFSIGNALED(retval) ? WTERMSIG(retval) :
+			    WEXITSTATUS(retval));
 			if (agent_socket)
 				free(agent_socket);
-			free(per_agent);
 			return PAM_SESSION_ERR;
 		}
 	} else
 		(void) fclose(env_read);
 
-	if (!agent_socket) {
-		free(per_agent);
+	if (!agent_socket)
 		return PAM_SESSION_ERR;
-	}
 
 	if (start_agent && (retval = add_keys(pamh, agent_socket))
-	    != PAM_SUCCESS) {
-		free(per_agent);
+	    != PAM_SUCCESS)
 		return retval;
-	}
 	free(agent_socket);
 
 	/* if we couldn't access the per-agent file, don't link a
@@ -536,14 +579,11 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
            well as the hostname */
 
 	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)&tty))
-	    != PAM_SUCCESS) {
-		free(per_agent);
+	    != PAM_SUCCESS)
 		return retval;
-	}
 	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir,
 	    hname, tty) == -1) {
-		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
-		free(per_agent);
+		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		return PAM_SERVICE_ERR;
 	}
 
@@ -553,7 +593,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 	if ((retval = pam_set_data(pamh, "ssh_agent_env_session",
 	    per_session, ssh_cleanup)) != PAM_SUCCESS) {
 		free(per_session);
-		free(per_agent);
 		return retval;
 	}
 
@@ -565,8 +604,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 
 
 PAM_EXTERN int
-pam_sm_close_session(pam_handle_t *pamh, int flags, int argc,
-    const char **argv)
+pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
+    int argc __unused, const char **argv __unused)
 {
 	const char *env_file;		/* ssh-agent environment */
 	pid_t pid;			/* ssh-agent process id */
@@ -603,7 +642,8 @@ pam_sm_close_session(pam_handle_t *pamh, int flags, int argc,
 	if (pid <= 0)
 		return PAM_SESSION_ERR;
 	if (kill(pid, SIGTERM) != 0) {
-		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, ssh_agent_pid);
+		pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME,
+		    ssh_agent_pid);
 		return PAM_SESSION_ERR;
 	}
 
@@ -611,20 +651,22 @@ pam_sm_close_session(pam_handle_t *pamh, int flags, int argc,
 }
 
 
+#if !HAVE_OPENPAM
 PAM_EXTERN int
-pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc,
-    const char **argv)
+pam_sm_acct_mgmt(pam_handle_t *pamh __unused, int flags __unused,
+    int argc __unused, const char **argv __unused)
 {
 	return PAM_IGNORE;
 }
 
 
 PAM_EXTERN int
-pam_sm_chauthtok(pam_handle_t *pamh, int flags, int argc,
-    const char **argv)
+pam_sm_chauthtok(pam_handle_t *pamh __unused, int flags __unused,
+    int argc __unused, const char **argv __unused)
 {
 	return PAM_IGNORE;
 }
+#endif
 
 
 #ifdef PAM_MODULE_ENTRY
