@@ -23,17 +23,14 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $FreeBSD: ports/security/openssh/files/pam_ssh.c,v 1.2 1999/12/28 05:32:54 green Exp $
+ * $FreeBSD: src/crypto/openssh/pam_ssh/pam_ssh.c,v 1.7 2000/05/30 09:03:15 kris Exp $
  *
  */
 
 
-#include <sys/param.h>
 #include <sys/queue.h>
 #include <sys/stat.h>
 
-#include <fcntl.h>
-#include <paths.h>
 #include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,23 +42,36 @@
 #include <security/pam_modules.h>
 #include <security/pam_mod_misc.h>
 
+#include <openssl/dsa.h>
+#include <openssl/evp.h>
+
 #include "includes.h"
 #include "rsa.h"
+#include "key.h"
 #include "ssh.h"
 #include "authfd.h"
+#include "authfile.h"
 
 #define	MODULE_NAME	"pam_ssh"
-#define	NEED_PASSPHRASE	"Need passphrase for %s (%s).\nEnter passphrase: "
+#define	NEED_PASSPHRASE	"SSH passphrase: "
 #define	PATH_SSH_AGENT	"/usr/bin/ssh-agent"
 
 
+/*
+ * Generic cleanup function for SSH "Key" type.
+ */
+
 void
-rsa_cleanup(pam_handle_t *pamh, void *data, int error_status)
+key_cleanup(pam_handle_t *pamh, void *data, int error_status)
 {
 	if (data)
-		RSA_free(data);
+		key_free(data);
 }
 
+
+/*
+ * Generic PAM cleanup function for this module.
+ */
 
 void
 ssh_cleanup(pam_handle_t *pamh, void *data, int error_status)
@@ -104,6 +114,10 @@ typedef struct env {
 extern char **environ;
 
 
+/*
+ * Create a new environment list.
+ */
+
 static ENV *
 env_new(void)
 {
@@ -119,6 +133,10 @@ env_new(void)
 	return self;
 }
 
+
+/*
+ * Insert a new entry into the list.
+ */
 
 static int
 env_put(ENV *self, const char *s)
@@ -136,12 +154,20 @@ env_put(ENV *self, const char *s)
 }
 
 
+/*
+ * Switch between the original environ string and our crafted one.
+ */
+
 static void
 env_swap(const ENV *self, int which)
 {
 	environ = which ? self->e_environ_new : self->e_environ_orig;
 }
 
+
+/*
+ * Craft an environ string out of the list we've built.
+ */
 
 static int
 env_commit(ENV *self)
@@ -168,6 +194,10 @@ env_commit(ENV *self)
 }
 
 
+/*
+ * Destroy our list and environ string.
+ */
+
 static void
 env_destroy(ENV *self)
 {
@@ -185,11 +215,89 @@ env_destroy(ENV *self)
 }
 
 
+/*
+ * Cleanup function for PAM data storage.
+ */
+
 void
 env_cleanup(pam_handle_t *pamh, void *data, int error_status)
 {
 	if (data)
 		env_destroy(data);
+}
+
+
+/*
+ * Authenticate a user's key by trying to decrypt it with the password
+ * provided.  The key and its comment are then stored for later
+ * retrieval by the session phase.  An increasing index is embedded in
+ * the PAM variable names so this function may be called multiple times
+ * for multiple keys.
+ */
+
+int
+auth_via_key(
+	pam_handle_t		*pamh,
+	int			 type,
+	const char		*file,
+	const struct passwd	*user,
+	const char		*pass
+)
+{
+	char		*comment;		/* private key comment */
+	char		*data_name;		/* PAM state */
+	static int	 index = 0;		/* for saved keys */
+	Key		*key;			/* user's key */
+	char		*path;			/* to key files */
+	int		 retval;		/* from calls */
+	uid_t		 saved_uid;		/* caller's uid */
+
+	/* locate the user's private key file */
+	if (!asprintf(&path, "%s/%s", user->pw_dir, file)) {
+		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+		return PAM_SERVICE_ERR;
+	}
+	saved_uid = getuid();
+	/*
+	 * Try to decrypt the private key with the passphrase provided.
+	 * If success, the user is authenticated.
+	 */
+	key = key_new(type);
+	(void)setreuid(user->pw_uid, saved_uid);
+	retval = load_private_key(path, pass, key, &comment);
+	free(path);
+	(void)setuid(saved_uid);
+	if (!retval)
+		return PAM_AUTH_ERR;
+	/*
+	 * Save the key and comment to pass to ssh-agent in the session
+	 * phase.
+	 */
+	if (!asprintf(&data_name, "ssh_private_key_%d", index)) {
+		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+		free(comment);
+		return PAM_SERVICE_ERR;
+	}
+	retval = pam_set_data(pamh, data_name, key, key_cleanup);
+	free(data_name);
+	if (retval != PAM_SUCCESS) {
+		key_free(key);
+		free(comment);
+		return retval;
+	}
+	if (!asprintf(&data_name, "ssh_key_comment_%d", index)) {
+		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+		free(comment);
+		return PAM_SERVICE_ERR;
+	}
+	retval = pam_set_data(pamh, data_name, comment, ssh_cleanup);
+	free(data_name);
+	if (retval != PAM_SUCCESS) {
+		free(comment);
+		return retval;
+	}
+	++index;
+	return PAM_SUCCESS;
 }
 
 
@@ -202,18 +310,11 @@ pam_sm_authenticate(
 	int		  argc,
 	const char	**argv)
 {
-	char		*comment_priv;		/* on private key */
-	char		*comment_pub;		/* on public key */
-	char		*identity;		/* user's identity file */
-	RSA		*key;			/* user's private key */
 	int		 options;		/* module options */
 	const char	*pass;			/* passphrase */
-	char		*prompt;		/* passphrase prompt */
-	RSA		*public_key;		/* user's public key */
 	const PASSWD	*pwent;			/* user's passwd entry */
 	PASSWD		*pwent_keep;		/* our own copy */
 	int		 retval;		/* from calls */
-	uid_t		 saved_uid;		/* caller's uid */
 	const char	*user;			/* username */
 
 	options = 0;
@@ -225,67 +326,24 @@ pam_sm_authenticate(
 		/* delay? */
 		return PAM_AUTH_ERR;
 	}
-	/* locate the user's private key file */
-	if (!asprintf(&identity, "%s/%s", pwent->pw_dir,
-	    SSH_CLIENT_IDENTITY)) {
-		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
-		return PAM_SERVICE_ERR;
-	}
 	/*
-	 * Fail unless we can load the public key.  Change to the
-	 * owner's UID to appease load_public_key().
+	 * Pass prompt message to application and receive
+	 * passphrase.
 	 */
-	key = RSA_new();
-	public_key = RSA_new();
-	saved_uid = getuid();
-	(void)setreuid(pwent->pw_uid, saved_uid);
-	retval = load_public_key(identity, public_key, &comment_pub);
-	(void)setuid(saved_uid);
-	if (!retval) {
-		free(identity);
+	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, options))
+	    != PAM_SUCCESS)
+		return retval;
+	OpenSSL_add_all_algorithms();	/* required for DSA */
+	/*
+	 * Either the DSA or the RSA key will authenticate us, but if
+	 * we can decrypt both, we'll do so here so we can cache them in
+	 * the session phase.
+	 */
+	retval = auth_via_key(pamh, KEY_DSA, SSH_CLIENT_ID_DSA, pwent,
+	    pass);
+	if (auth_via_key(pamh, KEY_RSA, SSH_CLIENT_IDENTITY, pwent, pass)
+	    != PAM_SUCCESS && retval != PAM_SUCCESS)
 		return PAM_AUTH_ERR;
-	}
-	RSA_free(public_key);
-	/* build the passphrase prompt */
-	retval = asprintf(&prompt, NEED_PASSPHRASE, identity, comment_pub);
-	free(comment_pub);
-	if (!retval) {
-		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
-		free(identity);
-		return PAM_SERVICE_ERR;
-	}
-	/* pass prompt message to application and receive passphrase */
-	retval = pam_get_pass(pamh, &pass, prompt, options);
-	free(prompt);
-	if (retval != PAM_SUCCESS) {
-		free(identity);
-		return retval;
-	}
-	/*
-	 * Try to decrypt the private key with the passphrase provided.
-	 * If success, the user is authenticated.
-	 */
-	(void)setreuid(pwent->pw_uid, saved_uid);
-	retval = load_private_key(identity, pass, key, &comment_priv);
-	free(identity);
-	(void)setuid(saved_uid);
-	if (!retval)
-		return PAM_AUTH_ERR;
-	/*
-	 * Save the key and comment to pass to ssh-agent in the session
-	 * phase.
-	 */
-	if ((retval = pam_set_data(pamh, "ssh_private_key", key,
-	    rsa_cleanup)) != PAM_SUCCESS) {
-		RSA_free(key);
-		free(comment_priv);
-		return retval;
-	}
-	if ((retval = pam_set_data(pamh, "ssh_key_comment", comment_priv,
-	    ssh_cleanup)) != PAM_SUCCESS) {
-		free(comment_priv);
-		return retval;
-	}
 	/*
 	 * Copy the passwd entry (in case successive calls are made)
 	 * and save it for the session phase.
@@ -329,7 +387,10 @@ pam_sm_open_session(
 	char		*env_end;		/* end of env */
 	char		*env_file;		/* to store env */
 	FILE		*env_fp;		/* env_file handle */
-	RSA		*key;			/* user's private key */
+	char		*data_name;		/* PAM state */
+	int		 final;			/* final return value */
+	int		 index;			/* for saved keys */
+	Key		*key;			/* user's private key */
 	FILE		*pipe;			/* ssh-agent handle */
 	const PASSWD	*pwent;			/* user's passwd entry */
 	int		 retval;		/* from calls */
@@ -378,6 +439,11 @@ pam_sm_open_session(
 			(void)fclose(env_fp);
 		return PAM_SESSION_ERR;
 	}
+	/*
+	 * Save environment for application with pam_putenv()
+	 * but also with env_* functions for our own call to
+	 * ssh_get_authentication_connection().
+	 */
 	if (!(ssh_env = env_new()))
 		return PAM_SESSION_ERR;
 	if ((retval = pam_set_data(pamh, "ssh_env_handle", ssh_env,
@@ -386,11 +452,6 @@ pam_sm_open_session(
 	while (fgets(parse, sizeof parse, pipe)) {
 		if (env_fp)
 			(void)fputs(parse, env_fp);
-		/*
-		 * Save environment for application with pam_putenv()
-		 * but also with env_* functions for our own call to
-		 * ssh_get_authentication_connection().
-		 */
 		if (strchr(parse, '=') && (env_end = strchr(parse, ';'))) {
 			*env_end = '\0';
 			/* pass to the application ... */
@@ -425,12 +486,8 @@ pam_sm_open_session(
 		env_destroy(ssh_env);
 		return PAM_SESSION_ERR;
 	}
-	/* connect to the agent and hand off the private key */
-	if ((retval = pam_get_data(pamh, "ssh_private_key",
-	    (const void **)&key)) != PAM_SUCCESS ||
-	    (retval = pam_get_data(pamh, "ssh_key_comment",
-	    (const void **)&comment)) != PAM_SUCCESS ||
-	    (retval = env_commit(ssh_env)) != PAM_SUCCESS) {
+	/* connect to the agent */
+	if ((retval = env_commit(ssh_env)) != PAM_SUCCESS) {
 		env_destroy(ssh_env);
 		return retval;
 	}
@@ -440,10 +497,37 @@ pam_sm_open_session(
 		env_destroy(ssh_env);
 		return PAM_SESSION_ERR;
 	}
-	retval = ssh_add_identity(ac, key, comment);
+	/* hand off each private key to the agent */
+	final = 0;
+	for (index = 0; ; index++) {
+		if (!asprintf(&data_name, "ssh_private_key_%d", index)) {
+			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+			ssh_close_authentication_connection(ac);
+			env_destroy(ssh_env);
+			return PAM_SERVICE_ERR;
+		}
+		retval = pam_get_data(pamh, data_name, (const void **)&key);
+		free(data_name);
+		if (retval != PAM_SUCCESS)
+			break;
+		if (!asprintf(&data_name, "ssh_key_comment_%d", index)) {
+			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+			ssh_close_authentication_connection(ac);
+			env_destroy(ssh_env);
+			return PAM_SERVICE_ERR;
+		}
+		retval = pam_get_data(pamh, data_name,
+		    (const void **)&comment);
+		free(data_name);
+		if (retval != PAM_SUCCESS)
+			break;
+		retval = ssh_add_identity(ac, key, comment);
+		if (!final)
+			final = retval;
+	}
 	ssh_close_authentication_connection(ac);
-	env_swap(ssh_env, 0);
-	return retval ? PAM_SUCCESS : PAM_SESSION_ERR;
+	env_swap(ssh_env, 0);		/* restore original environment */
+	return final ? PAM_SUCCESS : PAM_SESSION_ERR;
 }
 
 
@@ -458,6 +542,7 @@ pam_sm_close_session(
 	int	 	 retval;	/* from calls */
 	ENV		*ssh_env;	/* env handle */
 
+	/* invoke the cached environment to re-access the agent */
 	if ((retval = pam_get_data(pamh, "ssh_env_handle",
 	    (const void **)&ssh_env)) != PAM_SUCCESS)
 		return retval;
