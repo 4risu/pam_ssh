@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.49 2002/08/14 19:40:35 akorty Exp $
+ * $Id: pam_ssh.c,v 1.50 2002/08/14 20:08:04 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -446,11 +446,13 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		return retval;
 	}
 
-	/* take on the user's privileges for writing files and starting the
-           agent */
+	/* take on the user's privileges for writing files */
 
-	if ((retval = openpam_borrow_cred(pamh, pwent)) != PAM_SUCCESS)
+	if ((retval = ) != PAM_SUCCESS) {
+		pam_ssh_log(LOG_ERR, "cannot borrow credentials from %s: %m",
+		    pwent->pw_name);
 		return retval;
+	}
 
 	/* Try to create the per-agent file or open it for reading if it
            exists.  If we can't do either, we won't try to link a
@@ -459,6 +461,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	env_write = no_link = start_agent = 0;
 	env_read = NULL;
+	openpam_borrow_cred(pamh, pwent);
 	if ((env_write = open(per_agent, O_CREAT | O_EXCL | O_WRONLY, S_IRUSR))
 	    < 0 && !(env_read = fopen(per_agent, "r")))
 		no_link = 1;
