@@ -1,4 +1,10 @@
+Version 1.9 released
+====================
+
 2004-02-20  Andrew J. Korty  <ajk@iu.edu>
+
+	* cipher-3des.c, cipher-bf1.c, cipher-ctr.c, strnvis.c: Include
+	<sys/types.h> and <limits.h> in various places to appease FreeBSD.
 
 	* pam_ssh.spec (Version): Bump.
 
