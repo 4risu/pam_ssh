@@ -1,4 +1,4 @@
-dnl $Id: configure.ac,v 1.1 2002/08/09 14:57:39 akorty Exp $
+dnl $Id: configure.ac,v 1.2 2002/08/16 15:41:05 akorty Exp $
 
 dnl Process this file with autoconf to produce a configure script.
 
@@ -10,6 +10,12 @@ AM_PROG_LIBTOOL
 AC_SUBST(LIBTOOL_DEPS)
 
 dnl Checks for programs.
+
+AC_PATH_PROG(PATH_SSH_AGENT, ssh-agent, no)
+if test x"$PATH_SSH_AGENT" = xno; then
+  AC_MSG_ERROR([Could not find ssh-agent, please install or check config.log])
+fi
+AC_DEFINE_UNQUOTED([PATH_SSH_AGENT], ["$PATH_SSH_AGENT"], [Path to ssh-agent])
 
 dnl Checks for libraries.
 
@@ -208,6 +214,7 @@ AC_TYPE_SIZE_T
 AC_TYPE_UID_T
 
 dnl Checks for library functions.
+AC_FUNC_FORK
 AC_FUNC_MALLOC
 AC_CHECK_FUNCS(memmove memset)
 AC_REPLACE_FUNCS(strlcpy)
