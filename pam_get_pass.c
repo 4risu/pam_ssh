@@ -31,6 +31,12 @@
 #include <string.h>
 #include <pam_modules.h>
 
+#if !HAVE_PAM_STRUCT_OPTTAB
+# include "pam_opttab.h"
+#endif
+#if !HAVE_PAM_STD_OPTION && !HAVE_OPENPAM
+# include "pam_option.h"
+#endif
 #include "pam_get_pass.h"
 
 static int	 pam_conv_pass(pam_handle_t *, const char *, struct options *);
