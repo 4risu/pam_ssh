@@ -55,7 +55,6 @@
 #include "getput.h"
 #include "kex.h"
 #include "log.h"
-#include "ssh.h"
 #include "xmalloc.h"
 
 /* helper */
@@ -64,15 +63,19 @@ int	decode_reply(int type);
 /* Returns the number of the authentication fd, or -1 if there is none. */
 
 int
-ssh_get_authentication_socket()
+ssh_get_authentication_socket(const char *authsocket)
 {
+#if 0
 	const char *authsocket;
+#endif
 	int sock, len;
 	struct sockaddr_un sunaddr;
 
+#if 0
 	authsocket = getenv(SSH_AUTHSOCKET_ENV_NAME);
 	if (!authsocket)
 		return -1;
+#endif
 
 	sunaddr.sun_family = AF_UNIX;
 	strlcpy(sunaddr.sun_path, authsocket, sizeof(sunaddr.sun_path));
@@ -160,7 +163,9 @@ ssh_request_reply(AuthenticationConnection *auth, Buffer *request, Buffer *reply
 void
 ssh_close_authentication_socket(int sock)
 {
+#if 0
 	if (getenv(SSH_AUTHSOCKET_ENV_NAME))
+#endif
 		close(sock);
 }
 
@@ -173,12 +178,12 @@ ssh_close_authentication_socket(int sock)
  */
 
 AuthenticationConnection *
-ssh_get_authentication_connection()
+ssh_get_authentication_connection(const char *authsocket)
 {
 	AuthenticationConnection *auth;
 	int sock;
 
-	sock = ssh_get_authentication_socket();
+	sock = ssh_get_authentication_socket(authsocket);
 
 	/*
 	 * Fail if we couldn't obtain a connection.  This happens if we
