@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.40 2002/08/11 17:01:47 akorty Exp $
+ * $Id: pam_ssh.c,v 1.41 2002/08/11 20:35:18 akorty Exp $
  */
 
 #include <sys/cdefs.h>
@@ -42,6 +42,7 @@
 # define WIFSIGNALED(x)	(WTERMSIG(x) != _WSTOPPED && WTERMSIG(x) != 0)
 #endif
 
+#include <errno.h>
 #include <fcntl.h>
 #include <pwd.h>
 #include <signal.h>
@@ -91,14 +92,22 @@ static struct opttab other_options[] = {
 	{ NULL, 0 }
 };
 
+/*
+ * Generic logging function that tags a message with the module name,
+ * saving errno so it doesn't get whacked by asprintf().
+ */
+
 static void
 pam_ssh_log(int priority, const char *fmt, ...)
 {
 	va_list ap;		/* variable argument list */
+	int errno_saved;	/* for caching errno */
 	char *tagged;		/* format tagged with module name */
 
+	errno_saved = errno;
 	asprintf(&tagged, "%s: %s", MODULE_NAME, fmt);
 	va_start(ap, fmt);
+	errno = errno_saved;
 	vsyslog(priority, tagged ? tagged : fmt, ap);
 	free(tagged);
 	va_end(ap);
