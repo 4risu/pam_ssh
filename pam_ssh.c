@@ -28,8 +28,10 @@
  */
 
 
+#include <sys/param.h>
 #include <sys/queue.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 
 #include <pwd.h>
 #include <stdio.h>
@@ -45,12 +47,13 @@
 #include <openssl/dsa.h>
 #include <openssl/evp.h>
 
-#include "includes.h"
-#include "rsa.h"
+#define OpenSSL_add_all_algorithms SSLeay_add_all_algorithms
+
 #include "key.h"
-#include "ssh.h"
 #include "authfd.h"
 #include "authfile.h"
+#include "log.h"
+#include "ssh.h"
 
 #define	MODULE_NAME	"pam_ssh"
 #define	NEED_PASSPHRASE	"SSH passphrase: "
@@ -264,6 +267,7 @@ auth_via_key(
 	 */
 	key = key_new(type);
 	(void)setreuid(user->pw_uid, saved_uid);
+debug("loading %s", path);
 	retval = load_private_key(path, pass, key, &comment);
 	free(path);
 	(void)setuid(saved_uid);
