@@ -1,3 +1,10 @@
+2002-09-12  Andrew J. Korty  <ajk@iu.edu>
+
+	* Makefile.am, acinclude.m4, openpam_borrow_cred.c,
+	openpam_restore_cred.c, pam_get_pass.c, pam_ssh.c,
+	pam_std_option.c, pam_test_option.c: Minor changes for Mac OS X
+	compatibility (support for Mac OS X still doesn't quite work).
+
 2002-09-09  Andrew J. Korty  <ajk@iu.edu>
 
 	* pam_ssh.c: Try to stay on borrowed creds as long as possible.
