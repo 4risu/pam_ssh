@@ -43,7 +43,11 @@
 
 #include <config.h>
 #include "log.h"
-#include "vis.h"
+#if HAVE_STRNVIS
+# include <vis.h>
+#else
+# include "strnvis.h"
+#endif
 #include "xmalloc.h"
 
 static LogLevel log_level = SYSLOG_LEVEL_INFO;
