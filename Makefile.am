@@ -22,7 +22,7 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 # 
-# $Id: Makefile.am,v 1.16 2004/02/19 20:47:56 akorty Exp $
+# $Id: Makefile.am,v 1.17 2004/02/20 11:19:51 akorty Exp $
 
 lib_LTLIBRARIES		= pam_ssh.la
 pam_ssh_la_LDFLAGS	= -avoid-version -module
@@ -38,7 +38,7 @@ libdir			= @PAMDIR@
 man_MANS		= pam_ssh.8
 AM_CFLAGS		= -Wall
 AUTOMAKE_OPTIONS	= dist-bzip2
-EXTRA_DIST		= $(man_MANS) pam_ssh.spec
+EXTRA_DIST		= $(man_MANS) bootstrap.sh pam_ssh.spec pam_test.c
 LIBTOOL_DEPS		= @LIBTOOL_DEPS@
 
 libtool: $(LIBTOOL_DEPS)

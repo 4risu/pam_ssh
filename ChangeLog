@@ -1,4 +1,11 @@
-2004-02-19  Andrew J. Korty  <ajk@iu.edu>
+2004-02-20  Andrew Korty  <ajk@iu.edu>
+
+	* Makefile.am (EXTRA_DIST): Add bootstrap.sh and pam_test.c.
+
+2004-02-19  Andrew Korty  <ajk@iu.edu>
+
+	* pam_test.c: Test dlopening pam_ssh.so and print any resulting
+	error messages.
 
 	* pam.conf.example: Example PAM configuration.
 
@@ -25,9 +32,10 @@
 	* openpam_restore_cred.c (openpam_restore_cred), pam_ssh.c: Use
 	some voodoo to suppress strict aliasing warnings.
 
-	* acinclude.m4: Square brackets in AC_CHECK_LIB clauses avoid
-	syntax error when running configure.  Use full options to
-	AC_DEFINE to make autoheader happy.
+	* acinclude.m4: Link against pam_misc if necessary.  Square
+	brackets in AC_CHECK_LIB clauses avoid syntax error when running
+	configure.  Use full options to AC_DEFINE to make autoheader
+	happy.
 
 	* configure.ac: Use autoheader.  Update with autoupdate.  Bump
 	version number.  Check for strnvis() and vis.h.
