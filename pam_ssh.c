@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.68 2002/09/23 16:16:55 akorty Exp $
+ * $Id: pam_ssh.c,v 1.69 2002/09/23 16:19:04 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -325,7 +325,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	char *keyfiles;			/* list of key files to add */
 #if HAVE_OPENPAM
 	const char *kfspec;		/* list of key files to add */
-#elif HAVE_PAM_STRUCT_OPTIONS
+#elif HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
 	char *kfspec;			/* list of key files to add */
 	struct options options;		/* options for pam_get_pass() */
 #else
@@ -388,7 +388,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 #if HAVE_OPENPAM
 	if ((retval = pam_get_authtok(pamh, PAM_AUTHTOK, &pass,
 	    NEED_PASSPHRASE)) != PAM_SUCCESS) {
-#elif HAVE_PAM_STRUCT_OPTIONS
+#elif HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
 	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, &options))
 	    != PAM_SUCCESS) {
 #else
