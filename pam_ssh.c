@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.30 2002/04/09 00:51:07 akorty Exp $
+ * $Id: pam_ssh.c,v 1.31 2002/04/09 03:02:44 akorty Exp $
  */
 
 
@@ -559,8 +559,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 
 	(void) unlink(per_session);		/* remove cruft */
 	(void) link(per_agent, per_session);
-	free(per_agent);
-	free(per_session);
 
 	return PAM_SUCCESS;
 }
