@@ -1,4 +1,4 @@
-# $Id: Makefile.am,v 1.6 2002/08/09 18:33:24 akorty Exp $
+# $Id: Makefile.am,v 1.7 2002/08/22 12:20:53 akorty Exp $
 
 lib_LTLIBRARIES		= libpam_ssh.la
 libpam_ssh_la_LIBADD	= @LTLIBOBJS@
@@ -7,11 +7,11 @@ libpam_ssh_la_SOURCES	= atomicio.c atomicio.h authfd.c authfd.h \
 			  buffer.c buffer.h cipher.c cipher.h getput.h \
 			  kex.h key.c key.h log.c log.h pam_mod_misc.h \
 			  pam_ssh.c pam_ssh.h rijndael.c rijndael.h \
-			  xmalloc.c xmalloc.h
+			  xmalloc.c xmalloc.h openpam_cred.h
 man_MANS		= pam_ssh.8
 securitydir		= @PAMDIR@
 AUTOMAKE_OPTIONS	= dist-bzip2
-EXTRA_DIST		= $(man_MANS)
+EXTRA_DIST		= $(man_MANS) pam_ssh.spec
 
 libtool: $(LIBTOOL_DEPS)
 	$(SHELL) ./config.status --recheck
