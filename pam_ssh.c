@@ -70,6 +70,21 @@ ssh_cleanup(pam_handle_t *pamh, void *data, int error_status)
 }
 
 
+/*
+ * The following set of functions allow the module to manipulate the
+ * environment without calling the putenv() or setenv() stdlib functions.
+ * At least one version of these functions, on the first call, copies
+ * the environment into dynamically-allocated memory and then augments
+ * it.  On subsequent calls, the realloc() call is used to grow the
+ * previously allocated buffer.  Problems arise when the "environ"
+ * variable is changed to point to static memory after putenv()/setenv()
+ * have been called.
+ * 
+ * We don't use putenv() or setenv() in case the application subsequently
+ * manipulates environ, (e.g., to clear the environment by pointing
+ * environ at an array of one element equal to NULL).
+ */
+
 SLIST_HEAD(env_head, env_entry);
 
 struct env_entry {
@@ -87,6 +102,7 @@ typedef struct env {
 
 extern char **environ;
 
+
 static ENV *
 env_new(void)
 {
@@ -100,19 +116,6 @@ env_new(void)
 	self->e_count = 0;
 	self->e_committed = 0;
 	return self;
-}
-
-
-static void
-env_debug(ENV *self)
-{
-	char	**v;
-
-	syslog(LOG_DEBUG, "current == %p, orig == %p, new == %p", environ,
-	    self->e_environ_orig, self->e_environ_new);
-	syslog(LOG_DEBUG, "added %d new variables", self->e_count);
-	for (v = environ; v && *v; v++)
-		syslog(LOG_DEBUG, "%s", *v);
 }
 
 
@@ -381,7 +384,7 @@ pam_sm_open_session(
 			(void)fputs(parse, env_fp);
 		/*
 		 * Save environment for application with pam_putenv()
-		 * but also with putenv() for our own call to
+		 * but also with env_* functions for our own call to
 		 * ssh_get_authentication_connection().
 		 */
 		if (strchr(parse, '=') && (env_end = strchr(parse, ';'))) {
@@ -427,7 +430,6 @@ pam_sm_open_session(
 		env_destroy(ssh_env);
 		return retval;
 	}
-	env_debug(ssh_env);
 	if (!(ac = ssh_get_authentication_connection())) {
 		syslog(LOG_ERR, "%s: could not connect to agent",
 		    MODULE_NAME);
