@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- *	$FreeBSD: src/lib/libpam/libpam/pam_mod_misc.h,v 1.1.1.1.6.2 2001/06/11 15:28:36 markm Exp $
+ *	$FreeBSD: src/lib/libpam/libpam/security/pam_mod_misc.h,v 1.10.4.1 2002/07/16 12:33:23 des Exp $
  */
 
 #ifndef PAM_MOD_MISC_H
@@ -31,18 +31,57 @@
 
 #include <sys/cdefs.h>
 
-/* Options */
-#define PAM_OPT_DEBUG			0x01
-#define PAM_OPT_NO_WARN			0x02
-#define PAM_OPT_USE_FIRST_PASS		0x04
-#define	PAM_OPT_TRY_FIRST_PASS		0x08
-#define PAM_OPT_USE_MAPPED_PASS		0x10
-#define PAM_OPT_ECHO_PASS		0x20
+/* Standard options
+ */
+enum opt { PAM_OPT_DEBUG, PAM_OPT_NO_WARN, PAM_OPT_ECHO_PASS,
+	PAM_OPT_USE_FIRST_PASS, PAM_OPT_TRY_FIRST_PASS, PAM_OPT_USE_MAPPED_PASS,
+	PAM_OPT_TRY_MAPPED_PASS, PAM_OPT_EXPOSE_ACCOUNT,
+	PAM_OPT_STD_MAX /* XXX */ };
+
+#define PAM_MAX_OPTIONS	32
+
+struct opttab {
+	const char *name;
+	int value;
+};
+
+struct options {
+	struct {
+		const char *name;
+		int bool;
+		char *arg;
+	} opt[PAM_MAX_OPTIONS];
+};
 
 __BEGIN_DECLS
-int	 pam_get_pass(pam_handle_t *, const char **, const char *, int);
-int	 pam_prompt(pam_handle_t *, int, const char *, char **);
-int	 pam_std_option(int *, const char *);
+int	pam_get_pass(pam_handle_t *, const char **, const char *, struct options *);
+int	pam_prompt(pam_handle_t *, int, const char *, char **);
+void	pam_std_option(struct options *, struct opttab *, int, const char **);
+int	pam_test_option(struct options *, enum opt, char **);
+void	pam_set_option(struct options *, enum opt);
+void	pam_clear_option(struct options *, enum opt);
 __END_DECLS
+
+#define PAM_LOG(args...)						\
+	_pam_log(&options, __FILE__, __FUNCTION__, ##args)
+
+#define PAM_RETURN(arg)                                                 \
+	do {                                                            \
+		_pam_log_retval(&options, __FILE__, __FUNCTION__, arg); \
+		return arg;                                             \
+	} while (0)
+
+#define PAM_VERBOSE_ERROR(args...)                                      \
+	_pam_verbose_error(pamh, &options, __FILE__, __FUNCTION__, ##args)
+
+#ifdef NGROUPS_MAX
+#define PAM_SAVED_CRED "pam_saved_cred"
+struct pam_saved_cred {
+	uid_t	 euid;
+	gid_t	 egid;
+	gid_t	 groups[NGROUPS_MAX];
+	int	 ngroups;
+};
+#endif
 
 #endif
