@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.61 2002/09/10 02:16:51 akorty Exp $
+ * $Id: pam_ssh.c,v 1.62 2002/09/13 03:22:18 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -62,12 +62,8 @@
 # define PAM_SM_PASSWORD
 #endif
 
-#include <security/pam_modules.h>
-#if HAVE_PAM_GET_PASS
-# include <security/pam_mod_misc.h>
-#else
-# include <pam_mod_misc.h>
-#endif
+#include <pam_modules.h>
+#include <pam_mod_misc.h>
 
 #include <openssl/dsa.h>
 #include <openssl/evp.h>

@@ -42,7 +42,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-#include <security/pam_appl.h>
+#include <pam_appl.h>
 
 #include "pam_mod_misc.h"
 

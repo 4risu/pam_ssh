@@ -29,7 +29,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include <security/pam_modules.h>
+#include <pam_modules.h>
 #include "pam_mod_misc.h"
 
 static int	 pam_conv_pass(pam_handle_t *, const char *, struct options *);
