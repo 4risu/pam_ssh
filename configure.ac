@@ -1,11 +1,11 @@
-dnl $Id: configure.in,v 1.1 2002/04/07 18:50:05 akorty Exp $
+dnl $Id: configure.ac,v 1.1 2002/08/09 14:57:39 akorty Exp $
 
 dnl Process this file with autoconf to produce a configure script.
 
 AC_INIT(pam_ssh, 1.7, ajk@waterspout.com)
 AC_CONFIG_SRCDIR([pam_ssh.c])
 AC_CANONICAL_SYSTEM
-AM_INIT_AUTOMAKE(dist-bzip2)
+AM_INIT_AUTOMAKE(pam_ssh, 1.7)
 AM_PROG_LIBTOOL
 AC_SUBST(LIBTOOL_DEPS)
 
@@ -214,7 +214,7 @@ AC_REPLACE_FUNCS(strlcpy)
 AC_CHECK_PAM
 
 AC_CONFIG_FILES([Makefile])
-AC_CONFIG_COMMANDS_PRE(
-[LTLIBOBJS=`echo $LIBOBJS | sed 's/\.o/\.lo/g'`
-AC_SUBST(LTLIBOBJS)])
+LIB@&t@OBJS=`echo "$LIB@&t@OBJS" | sed 's,\.[[^.]]* ,$U&,g;s,\.[[^.]]*$,$U&,'`
+LTLIBOBJS=`echo "$LIB@&t@OBJS" | sed 's,\.[[^.]]* ,.lo ,g;s,\.[[^.]]*$,.lo,'`
+AC_SUBST(LTLIBOBJS)
 AC_OUTPUT
