@@ -23,8 +23,11 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.43 2002/08/11 22:21:15 akorty Exp $
+ * $Id: pam_ssh.c,v 1.44 2002/08/11 23:59:44 akorty Exp $
  */
+
+/* to get the asprintf() prototype from the glibc headers */
+#define _GNU_SOURCE
 
 #include <sys/cdefs.h>
 #include <sys/param.h>
