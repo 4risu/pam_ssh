@@ -1,11 +1,13 @@
-Summary: pam_ssh package
 Name: pam_ssh
-Version: 1.9
-Release: 1
+Version: 1.91
+Release: 0.fdr.1
+Epoch: 0
+Summary: A Pluggable Authentication Module (PAM) for use with SSH.
+Source: http://belnet.dl.sourceforge.net/sourceforge/%{name}/%{name}-%{version}.tar.bz2
 URL: http://sourceforge.net/projects/pam-ssh/
-Source0: %{name}-%{version}.tar.gz
+
 License: BSD
-BuildRoot: %{_tmppath}/%{name}-root
+BuildRoot:  %{_tmppath}/%{name}-%{version}-%{release}-root-%(%{__id_u} -n)
 Requires: pam, openssh, openssh-clients
 BuildRequires: pam-devel
 Group: System Environment/Base
@@ -19,26 +21,30 @@ started and keys are added.
 %prep
 %setup -q
 
-%define _libdir /%{_lib}/security
-
 %build
-%configure --program-prefix=%{?_program_prefix:%{_program_prefix}}
+%configure
 make clean
-make
+make %{?_smp_mflags}
 
 %install
 rm -rf $RPM_BUILD_ROOT
-%makeinstall 
+make install DESTDIR=$RPM_BUILD_ROOT
+#%find_lang %{name}
+
+find $RPM_BUILD_ROOT -type f -name "*.la" -exec rm -f {} ';'
 
 %clean
 rm -rf $RPM_BUILD_ROOT
 
 %files
 %defattr(-,root,root)
-/lib/security/pam_ssh.so.*
-/lib/security/pam_ssh.so
-%{_mandir}/*/pam_ssh*
+%doc AUTHORS NEWS README ChangeLog TODO
+/%{_lib}/security/pam_ssh.so
+%{_mandir}/man[^3]/pam_ssh*
 
 %changelog
+* Mon Mar 15 2004 Patrice Dumas <pertusus@free.fr> 0:1.9-0.fdr.1
+- Use fedora-newrpmspec to update the spec file
+
 * Fri Aug 16 2002 Dumas Patrice <dumas@centre-cired.fr>
 - Initial build.

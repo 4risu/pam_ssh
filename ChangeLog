@@ -1,7 +1,10 @@
 Version 1.91 released
-====================
-	
+=====================
+
 2004-04-12  Andrew J. Korty  <ajk@iu.edu>
+
+	* pam_ssh.spec: Updated for use with Fedora Core 2 Test.  Thanks
+	to Patrice Dumas.
 
 	* pam_ssh.c (pam_sm_authenticate): We probably shouldn't allow
 	blank passphrases by default.  Add option allow_blank_passphrase
