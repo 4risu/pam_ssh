@@ -34,5 +34,8 @@ void	*buffer_append_space(Buffer *, u_int);
 void	 buffer_get(Buffer *, void *, u_int);
 
 void	 buffer_consume(Buffer *, u_int);
+void	 buffer_consume_end(Buffer *, u_int);
+
+void     buffer_dump(Buffer *);
 
 #endif				/* BUFFER_H */

@@ -44,6 +44,7 @@
 
 #include <pam_appl.h>
 
+#include <config.h>
 #include "openpam_cred.h"
 
 static void

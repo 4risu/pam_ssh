@@ -31,6 +31,7 @@
 #include <string.h>
 #include <pam_modules.h>
 
+#include <config.h>
 #if !HAVE_PAM_STRUCT_OPTTAB
 # include "pam_opttab.h"
 #endif

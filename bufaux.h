@@ -10,8 +10,6 @@
  * called by a name other than "ssh" or "Secure Shell".
  */
 
-/* RCSID("$OpenBSD: bufaux.h,v 1.8 2000/09/07 20:27:50 deraadt Exp $"); */
-
 #ifndef BUFAUX_H
 #define BUFAUX_H
 

@@ -31,6 +31,7 @@
 #include <syslog.h>
 #include <pam_appl.h>
 
+#include <config.h>
 #if !HAVE_PAM_STRUCT_OPTTAB
 # include "pam_opttab.h"
 #endif
