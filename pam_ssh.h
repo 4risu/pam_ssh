@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.h,v 1.3 2002/04/07 18:46:35 akorty Exp $
+ * $Id: pam_ssh.h,v 1.4 2002/04/09 01:15:18 akorty Exp $
  */
 
 
@@ -36,11 +36,11 @@
 #define ENV_PID_SUFFIX		"_AGENT_PID"
 #define ENV_SOCKET_SUFFIX	"_AUTH_SOCK"
 
-#define DEF_KEYFILES "id_dsa:identity"
+#define DEF_KEYFILES "id_dsa,id_rsa,identity"
 
 #define OPT_KEYFILES		"keyfiles"
 #define OPT_TRY_FIRST_PASS	"try_first_pass"
 #define OPT_USE_FIRST_PASS	"use_first_pass"
 
-#define SEP_KEYFILES ":"
+#define SEP_KEYFILES ","
  
