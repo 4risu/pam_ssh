@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.44 2002/08/11 23:59:44 akorty Exp $
+ * $Id: pam_ssh.c,v 1.45 2002/08/14 14:45:42 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -603,8 +603,10 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		return retval;
 	}
 
+	openpam_borrow_cred(pamh, pwent);
 	unlink(per_session);	/* remove cruft */
 	link(per_agent, per_session);
+	openpam_restore_cred(pamh);
 
 	return PAM_SUCCESS;
 }
@@ -618,22 +620,36 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	pid_t pid;			/* ssh-agent process id */
 	int retval;			/* from calls */
 	const char *ssh_agent_pid;	/* ssh-agent pid string */
+	const struct passwd *pwent;	/* user's passwd entry */
 	struct stat sb;			/* to check st_nlink */
 
+	if ((retval = pam_get_data(pamh, "ssh_passwd_entry",
+	    (const void **)&pwent)) != PAM_SUCCESS)
+		return retval;
+
 	if ((retval = pam_get_data(pamh, "ssh_agent_env_session",
-	    (const void **)&env_file)) == PAM_SUCCESS && env_file)
+	    (const void **)&env_file)) == PAM_SUCCESS && env_file) {
+		openpam_borrow_cred(pamh, pwent);
 		unlink(env_file);
+		openpam_restore_cred(pamh);
+	}
 
 	/* Retrieve per-agent filename and check link count.  If it's
            greater than unity, other sessions are still using this
            agent. */
 
-	if ((retval = pam_get_data(pamh, "ssh_agent_env_agent",
-	    (const void **)&env_file)) == PAM_SUCCESS && env_file &&
-	    stat(env_file, &sb) == 0) {
-		if (sb.st_nlink > 1)
-			return PAM_SUCCESS;
-		unlink(env_file);
+	if (pam_get_data(pamh, "ssh_agent_env_agent", (const void **)&env_file)
+	    == PAM_SUCCESS && env_file) {
+		openpam_borrow_cred(pamh, pwent);
+		retval = stat(env_file, &sb);
+		openpam_restore_cred(pamh);
+		if (retval == 0) {
+			if (sb.st_nlink > 1)
+				return PAM_SUCCESS;
+			openpam_borrow_cred(pamh, pwent);
+			unlink(env_file);
+			openpam_restore_cred(pamh);
+		}
 	}
 
 	/* retrieve the agent's process id */
