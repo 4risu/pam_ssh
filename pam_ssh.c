@@ -347,9 +347,10 @@ pam_sm_open_session(
 	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)&tty))
 	    != PAM_SUCCESS)
 		return retval;
-	if (*tty == ':' && gethostname(hname, sizeof hname) == 0) {
-		if (asprintf(&env_file, "%s/.ssh/agent-%s%s",
-		    pwent->pw_dir, hname, tty) == -1) {
+	if (gethostname(hname, sizeof hname) == 0) {
+		if (asprintf(&env_file, "%s/.ssh/agent-%s%s%s",
+		    pwent->pw_dir, hname, *tty == ':' ? "" : ":", tty)
+		    == -1) {
 			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
 			return PAM_SERVICE_ERR;
 		}
