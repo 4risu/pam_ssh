@@ -1,0 +1,45 @@
+$Id: TODO,v 1.1 2001/04/21 16:43:18 akorty Exp $
+
+* Unit testing
+
+Honor a special line in pam.conf for testing various configurations.
+The test keys can be stored in the distribution.
+
+** Option in pam.conf for where to get keys
+
+* Run only one ssh-agent per user
+
+Thanks to <hmh@debian.org> for this idea.  Check to see if an agent is
+already running for the user.  If so, simply export the appropriate
+environment instead of executing a new agent and loading the key
+again.
+
+* Compatibility with SSH Communications Security's product
+
+** Remove dependencies on OpenSSH code
+
+Instead of calling OpenSSH's load_private_key(), execute ssh-add in the
+authentication phase and something like
+
+       ssh-agent ssh-add
+
+in the session phase and parse the output.  (SSH's ssh-add provides
+decent return values, whereas OpenSSH's does not.)
+
+** SECSH 2.0 support
+
+OpenSSH's ssh-agent still does not support SECSH 2.0, but SSH's does.
+Maybe provide options in pam.conf for configuring what versions of the
+protocol are used and in what order.
+
+* Make more portable
+
+Currently, pam_ssh builds only on FreeBSD out of the box.
+
+** Simplify Makefile
+
+The Makefile currently requires BSD make.
+
+** Path option in pam.conf
+
+Search a colon-separated path for the SSH binaries.
