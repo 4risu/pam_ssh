@@ -1,12 +1,12 @@
-dnl $Id: configure.ac,v 1.4 2002/11/05 20:38:25 akorty Exp $
+dnl $Id: configure.ac,v 1.5 2003/01/05 14:36:09 akorty Exp $
 
 dnl Process this file with autoconf to produce a configure script.
 
-AC_INIT(pam_ssh, 1.7, ajk@waterspout.com)
+AC_INIT(pam_ssh, 1.8, ajk@waterspout.com)
 AC_CONFIG_SRCDIR([pam_ssh.c])
 AC_CANONICAL_SYSTEM
 AM_DISABLE_STATIC
-AM_INIT_AUTOMAKE(pam_ssh, 1.7)
+AM_INIT_AUTOMAKE(pam_ssh, 1.8)
 AM_PROG_LIBTOOL
 AC_SUBST(LIBTOOL_DEPS)
 
