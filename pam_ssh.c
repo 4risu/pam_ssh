@@ -380,8 +380,10 @@ pam_sm_open_session(
 		    SSH_AGENT);
 		return PAM_SESSION_ERR;
 	default:
-		syslog(LOG_ERR, "%s: %s exited with status %d",
-		    MODULE_NAME, SSH_AGENT, WEXITSTATUS(retval));
+		syslog(LOG_ERR, "%s: %s exited %s %d", MODULE_NAME,
+		    SSH_AGENT, WIFSIGNALED(retval) ? "on signal" :
+		    "with status", WIFSIGNALED(retval) ? WTERMSIG(retval) :
+		    WEXITSTATUS(retval));
 		return PAM_SESSION_ERR;
 	}
 	if (!agent_socket)
