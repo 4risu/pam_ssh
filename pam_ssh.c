@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.59 2002/08/16 15:40:05 akorty Exp $
+ * $Id: pam_ssh.c,v 1.60 2002/09/02 01:38:14 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -390,7 +390,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 {
 	char *agent_pid;		/* copy of agent PID */
 	char *agent_socket;		/* agent socket */
-	char *arg[2], *env[1];		/* to pass to execve() */
+	char *arg[3], *env[1];		/* to pass to execve() */
 	pid_t child_pid;		/* child process that spawns agent */
 	int child_pipe[2];		/* pipe to child process */
 	int child_status;		/* child process status */
@@ -499,7 +499,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 				_exit(EX_NOPERM);
 			}
 			arg[0] = "ssh-agent";
-			arg[1] = NULL;
+			arg[1] = "-s";
+			arg[2] = NULL;
 			env[0] = NULL;
 			execve(PATH_SSH_AGENT, arg, env);
 			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
