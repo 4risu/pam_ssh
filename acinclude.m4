@@ -1,5 +1,5 @@
 dnl
-dnl $Id: acinclude.m4,v 1.7 2002/09/23 13:32:20 akorty Exp $
+dnl $Id: acinclude.m4,v 1.8 2002/09/23 15:18:54 akorty Exp $
 dnl
 dnl --with-pam-libdir (based on macro from pam_krb5 1.0.3)
 dnl
@@ -62,7 +62,7 @@ AC_DEFUN(AC_CHECK_PAM,
 
     dnl Check for pam_mod_misc.h extensions to PAM.
 
-    AC_CHECK_HEADERS([pam_mod_misc.h])
+    AC_CHECK_HEADERS([pam_mod_misc.h],,, [#include <pam_modules.h>])
 
     dnl Supply our own pam_get_pass() and pam_std_option() if this
     dnl system's PAM doesn't implement them
@@ -72,7 +72,11 @@ AC_DEFUN(AC_CHECK_PAM,
     AC_CHECK_LIB(pam, pam_std_option,
 	AC_DEFINE([HAVE_PAM_STD_OPTION])
 	AC_CHECK_TYPE([struct options], AC_DEFINE([HAVE_PAM_STRUCT_OPTIONS]),,
-	    [pam_mod_misc.h]),
+	    [#include <pam_modules.h>
+#include <pam_mod_misc.h>])
+	AC_CHECK_TYPE([struct opttab], AC_DEFINE([HAVE_PAM_STRUCT_OPTTAB]),,
+	    [#include <pam_modules.h>
+#include <pam_mod_misc.h>]),
 	AC_LIBOBJ(pam_std_option))
 
     dnl Find out if we have OpenPAM.
@@ -80,8 +84,10 @@ AC_DEFUN(AC_CHECK_PAM,
     AC_CHECK_LIB(pam, openpam_log, AC_DEFINE([HAVE_OPENPAM]))
 
     dnl Supply our own OpenPAM cred functions if this system's PAM
-    dnl doesn't implement them
+    dnl doesn't implement them.  Other systems implement them but
+    dnl don't declare them.
 
+    AC_CHECK_DECLS([openpam_borrow_cred, openpam_restore_cred])
     AC_CHECK_LIB(pam, openpam_borrow_cred, AC_DEFINE([HAVE_OPENPAM_CRED]),
         AC_LIBOBJ(openpam_borrow_cred))
     AC_CHECK_LIB(pam, openpam_restore_cred, AC_DEFINE([HAVE_OPENPAM_CRED]),

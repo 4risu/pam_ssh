@@ -34,7 +34,7 @@
 
 struct passwd;
 
-#ifdef NGROUPS_MAX
+#if defined(NGROUPS_MAX) && !defined(PAM_SAVED_CRED)
 #define PAM_SAVED_CRED "pam_saved_cred"
 struct pam_saved_cred {
 	uid_t	 euid;
