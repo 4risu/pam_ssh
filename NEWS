@@ -1,4 +1,11 @@
-$Id: NEWS,v 1.8 2004/02/20 21:18:38 akorty Exp $
+$Id: NEWS,v 1.9 2004/04/12 14:21:38 akorty Exp $
+
+Version 1.91
+============
+
+Dont't allow blank passphrases by default.  Add option
+allow_blank_passphrase to re-enable them.  Thanks to red0x for the
+suggestion.
 
 Version 1.9
 ===========
