@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.46 2002/08/14 14:49:27 akorty Exp $
+ * $Id: pam_ssh.c,v 1.47 2002/08/14 14:52:40 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -474,8 +474,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 		/* pass to the application */
 
-		if (!((retval = pam_putenv(pamh, env_string))
-		    == PAM_SUCCESS)) {
+		if ((retval = pam_putenv(pamh, env_string)) != PAM_SUCCESS) {
 			if (start_agent)
 				pclose(env_read);
 			else
@@ -484,7 +483,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 				close(env_write);
 			if (agent_socket)
 				free(agent_socket);
-			return PAM_SERVICE_ERR;
+			return retval;
 		}
 
 		*env_value++ = '\0';
