@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $FreeBSD: ports/security/openssh/files/pam_ssh.c,v 1.1 1999/11/29 07:09:44 green Exp $
+ * $FreeBSD: ports/security/openssh/files/pam_ssh.c,v 1.2 1999/12/28 05:32:54 green Exp $
  *
  */
 
