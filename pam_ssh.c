@@ -23,13 +23,24 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.23 2001/08/20 01:44:02 akorty Exp $
+ * $Id: pam_ssh.c,v 1.24 2001/08/27 03:18:18 akorty Exp $
  */
 
 
 #include <sys/param.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
+#if HAVE_SYS_WAIT_H
+# include <sys/wait.h>
+#endif
+#ifndef WEXITSTATUS
+# define WEXITSTATUS(x)	((unsigned)(x) >> 8)
+#endif
+#ifndef WTERMSIG
+# define WTERMSIG(x)	((x) & 0177)
+#endif
+#ifndef WIFSIGNALED
+# define WIFSIGNALED(x)	(WTERMSIG(x) != _WSTOPPED && WTERMSIG(x) != 0)
+#endif
 
 #include <fcntl.h>
 #include <pwd.h>
@@ -490,12 +501,20 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 		return PAM_SESSION_ERR;
 	}
 
+<<<<<<<<<<<<<< variant A
 	if (start_agent && (retval = add_keys(pamh, agent_socket))
+>>>>>>>>>>>>>> variant B
+/*	if (start_agent && (retval = add_keys(pamh, agent_socket))
+======= end of combination
 	    != PAM_SUCCESS) {
 		free(per_agent);
 		return retval;
 	}
 	free(agent_socket);
+<<<<<<<<<<<<<< variant A
+>>>>>>>>>>>>>> variant B
+*/
+======= end of combination
 
 	/* if we couldn't access the per-agent file, don't link a
            per-session filename to it */
@@ -533,6 +552,12 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 	free(per_agent);
 	free(per_session);
 
+<<<<<<<<<<<<<< variant A
+>>>>>>>>>>>>>> variant B
+    retval =  add_keys(pamh, agent_socket);
+    free(agent_socket);
+
+======= end of combination
 	return PAM_SUCCESS;
 }
 
