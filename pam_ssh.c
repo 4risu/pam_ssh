@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.72 2002/10/30 15:12:53 akorty Exp $
+ * $Id: pam_ssh.c,v 1.73 2002/11/04 19:50:06 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -558,12 +558,33 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			return PAM_SERVICE_ERR;
 			/* NOTREACHED */
 		case 0:		/* child */
-			if (setuid(pwent->pw_uid) == -1) {
+
+			/* Permanently drop privileges using setuid()
+			   before executing ssh-agent so that root
+			   privileges can't possibly be regained (some
+			   ssh-agents insist that euid == ruid
+			   anyway).  System V won't let us use
+			   setuid() unless euid == 0, so we
+			   temporarily regain root privileges first
+			   with openpam_restore_cred() (which calls
+			   seteuid()). */
+
+			switch (openpam_restore_cred(pamh)) {
+			case PAM_SYSTEM_ERR:
 				pam_ssh_log(LOG_ERR,
-				    "setuid: cannot set user ID to %d: %m",
-				    pwent->pw_uid);
-				_exit(EX_NOPERM);
+				    "can't restore privileges: %m");
+				_exit(EX_OSERR);
+				/* NOTREACHED */
+			case PAM_SUCCESS:
+				if (setuid(pwent->pw_uid) == -1) {
+					pam_ssh_log(LOG_ERR,
+					    "can't drop privileges: %m",
+					    pwent->pw_uid);
+					_exit(EX_NOPERM);
+				}
+				break;
 			}
+
 			if (close(child_pipe[0]) == -1) {
 				pam_ssh_log(LOG_ERR, "close: %m");
 				_exit(EX_OSERR);
