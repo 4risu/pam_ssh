@@ -31,7 +31,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.80 2004/02/20 14:58:40 akorty Exp $
+ * $Id: pam_ssh.c,v 1.81 2004/04/12 13:55:08 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -100,25 +100,29 @@
 # define __unused
 #endif
 
-#define	MODULE_NAME		"pam_ssh"
-#define	NEED_PASSPHRASE		"SSH passphrase: "
-#define DEF_KEYFILES		 "id_dsa,id_rsa,identity"
-#define ENV_PID_SUFFIX		"_AGENT_PID"
-#define ENV_SOCKET_SUFFIX	"_AUTH_SOCK"
-#define PAM_OPT_KEYFILES_NAME	"keyfiles"
-#define SEP_KEYFILES		","
-#define SSH_CLIENT_DIR		".ssh"
+#define	MODULE_NAME			"pam_ssh"
+#define	NEED_PASSPHRASE			"SSH passphrase: "
+#define DEF_KEYFILES			"id_dsa,id_rsa,identity"
+#define ENV_PID_SUFFIX			"_AGENT_PID"
+#define ENV_SOCKET_SUFFIX		"_AUTH_SOCK"
+#define PAM_OPT_KEYFILES_NAME		"keyfiles"
+#define PAM_OPT_BLANK_PASSPHRASE_NAME	"allow_blank_passphrase"
+#define SEP_KEYFILES			","
+#define SSH_CLIENT_DIR			".ssh"
 
 enum {
 #if HAVE_OPENPAM || HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
-	PAM_OPT_KEYFILES = PAM_OPT_STD_MAX
+	PAM_OPT_KEYFILES = PAM_OPT_STD_MAX,
+	PAM_OPT_BLANK_PASSPHRASE
 #else
-	PAM_OPT_KEYFILES
+	PAM_OPT_KEYFILES,
+	PAM_OPT_BLANK_PASSPHRASE
 #endif
 };
 
 static struct opttab other_options[] = {
-	{ PAM_OPT_KEYFILES_NAME,	PAM_OPT_KEYFILES },
+	{ PAM_OPT_KEYFILES_NAME,		PAM_OPT_KEYFILES },
+	{ PAM_OPT_BLANK_PASSPHRASE_NAME,	PAM_OPT_BLANK_PASSPHRASE },
 	{ NULL, 0 }
 };
 
@@ -330,6 +334,7 @@ PAM_EXTERN int
 pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
     const char **argv)
 {
+	int allow_blank_passphrase;	/* allow blank passphrases? */
 	int authenticated;		/* user authenticated? */
 	char *dotdir;			/* .ssh dir name */
 	char *file;			/* current key file */
@@ -351,32 +356,46 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 
 	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV, 0);
 
+	allow_blank_passphrase = 0;
 	keyfiles = kfspec = NULL;
 #if HAVE_OPENPAM
-	if ((kfspec = openpam_get_option(pamh, PAM_OPT_KEYFILES_NAME)))
+	if ((kfspec = openpam_get_option(pamh, PAM_OPT_KEYFILES_NAME))) {
 		if (!(kfspec = opt_arg(kfspec))) {
 			openpam_log(PAM_LOG_ERROR, "invalid keyfile list");
 			return PAM_SERVICE_ERR;
 		}
-	else
+	} else
 		kfspec = DEF_KEYFILES;
+	if ((kfspec = openpam_get_option(pamh, PAM_OPT_BLANK_PASSPHRASE)))
+		allow_blank_passphrase = 1;
 #elif HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
 	memset(&options, 0, sizeof options);
 	pam_std_option(&options, other_options, argc, argv);
 	if (!pam_test_option(&options, PAM_OPT_KEYFILES, &kfspec))
 		kfspec = DEF_KEYFILES;
+	allow_blank_passphrase =
+		pam_test_option(&options, PAM_OPT_BLANK_PASSPHRASE, NULL);
 #else
 	options = 0;
 	for (; argc; argc--, argv++) {
 		struct opttab *p;
 
-		for (p = other_options; p->name != NULL; p++)
-			if (strcmp(*argv, p->name) == 0 &&
-			    p->value == PAM_OPT_KEYFILES &&
-			    !(kfspec = opt_arg(*argv))) {
-				pam_ssh_log(LOG_ERR, "invalid keyfile list");
-				return PAM_SERVICE_ERR;
+		for (p = other_options; p->name != NULL; p++) {
+			if (strcmp(*argv, p->name) != 0)
+				continue;
+			switch (p->value) {
+			PAM_OPT_KEYFILES:
+				if (!(kfspec = opt_arg(*argv))) {
+					pam_ssh_log(LOG_ERR,
+					    "invalid keyfile list");
+					return PAM_SERVICE_ERR;
+				}
+				break;
+			PAM_OPT_BLANK_PASSPHRASE:
+				allow_blank_passphrase = 1;
+				break;
 			}
+		}
 		pam_std_option(&options, *argv);
 	}
 	if (!kfspec)
@@ -407,6 +426,10 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	if (retval != PAM_SUCCESS) {
 		openpam_restore_cred(pamh);
 		return retval;
+	}
+	if (!pass || (!allow_blank_passphrase && *pass == '\0')) {
+		openpam_restore_cred(pamh);
+		return PAM_AUTH_ERR;
 	}
 
 	OpenSSL_add_all_algorithms(); /* required for DSA */
