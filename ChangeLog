@@ -15,6 +15,11 @@
 
 	* Makefile.am, pam_ssh.spec: RPM specfile.
 
+2002-08-14  Patrice DUMAS
+
+	* pam_ssh.c: Do the fork/exec ourselves instead of calling
+	popen().
+
 2002-08-11  Roderick Schertler
 
 	* pam_ssh.8: Document the "keyfiles" option.
