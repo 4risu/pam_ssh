@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.26 2002/04/07 18:42:56 akorty Exp $
+ * $Id: pam_ssh.c,v 1.27 2002/04/09 00:22:30 akorty Exp $
  */
 
 
@@ -49,6 +49,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+#define PAM_SM_AUTH
+#define PAM_SM_ACCOUNT
+#define PAM_SM_SESSION
+#define PAM_SM_PASSWORD
 
 #include <security/pam_modules.h>
 #if HAVE_PAM_GET_PASS
