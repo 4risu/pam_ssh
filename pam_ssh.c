@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.64 2002/09/20 00:23:07 akorty Exp $
+ * $Id: pam_ssh.c,v 1.65 2002/09/20 00:29:42 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -558,16 +558,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 					pam_ssh_log(LOG_ERR, "close: %m");
 					_exit(EX_OSERR);
 				}
-			}
-			if (setgid(pwent->pw_gid) == -1) {
-				pam_ssh_log(LOG_ERR, "setgid: %s: %m",
-				    pwent->pw_gid);
-				_exit(EX_NOPERM);
-			}
-			if (setuid(pwent->pw_uid) == -1) {
-				pam_ssh_log(LOG_ERR, "setuid: %s: %m",
-				    pwent->pw_name);
-				_exit(EX_NOPERM);
 			}
 			arg[0] = "ssh-agent";
 			arg[1] = "-s";
