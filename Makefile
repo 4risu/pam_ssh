@@ -4,7 +4,7 @@ SRCS=		atomicio.c authfd.c authfile.c bufaux.c buffer.c cipher.c \
 		key.c log.c log-client.c pam_ssh.c rijndael.c xmalloc.c
 CFLAGS+=	-Wall
 DPADD+=		${LIBCRYPTO} ${LIBGCC_PIC}
-LDADD+=		-lcrypto -lgcc_pic
+LDADD+=		-lcrypto
 INTERNALLIB=	yes
 INTERNALSTATICLIB=yes
 
