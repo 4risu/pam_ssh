@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.22 2001/08/19 16:34:18 akorty Exp $
+ * $Id: pam_ssh.c,v 1.23 2001/08/20 01:44:02 akorty Exp $
  */
 
 
@@ -322,14 +322,14 @@ pam_sm_open_session(pam_handle_t *pamh, int flags, int argc,
 	/*
 	 * Use reference counts to limit agents to one per user per host.
 	 *
-	 * Technique: Create an environment file containing information
-	 * about the agent.  Only one file is created, but it may be given
-	 * many names.  One name is given for the agent itself,
-	 * agent-<hostname>.  Another name is given for each session,
-	 * agent-<displayname> or agent-<ttyname>.  We delete the
-	 * per-session filename on session close, and when the link count
-	 * goes to unity on the per-agent file, we delete the file and kill
-	 * the agent.
+	 * Technique: Create an environment file containing
+	 * information about the agent.  Only one file is created, but
+	 * it may be given many names.  One name is given for the
+	 * agent itself, agent-<host>.  Another name is given for each
+	 * session, agent-<host>-<display> or agent-<host>-<tty>.  We
+	 * delete the per-session filename on session close, and when
+	 * the link count goes to unity on the per-agent file, we
+	 * delete the file and kill the agent.
 	 */
 
 	/* the per-agent file contains just the hostname */
