@@ -54,6 +54,9 @@
 #include "getput.h"
 #include "kex.h"
 #include "log.h"
+#if !HAVE_STRLCPY
+# include "strlcpy.h"
+#endif
 #include "xmalloc.h"
 
 /* helper */

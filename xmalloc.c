@@ -16,6 +16,9 @@
 #include <string.h>
 
 #include "log.h"
+#if !HAVE_STRLCPY
+# include "strlcpy.h"
+#endif
 
 void *
 xmalloc(size_t size)
