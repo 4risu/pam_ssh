@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.65 2002/09/20 00:29:42 akorty Exp $
+ * $Id: pam_ssh.c,v 1.66 2002/09/23 13:32:20 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -63,6 +63,9 @@
 #endif
 
 #include <pam_modules.h>
+#if HAVE_PAM_MOD_MISC_H
+# include <pam_mod_misc.h>
+#endif
 
 #include <openssl/dsa.h>
 #include <openssl/evp.h>
@@ -71,16 +74,16 @@
 #include "authfd.h"
 #include "authfile.h"
 #include "log.h"
-#include "openpam_cred.h"
-#include "pam_opttab.h"
-#include "pam_ssh.h"
-
+#if !HAVE_OPENPAM_CRED
+# include "openpam_cred.h"
+#endif
 #if !HAVE_PAM_GET_PASS
 # include "pam_get_pass.h"
 #endif
-#if HAVE_PAM_STD_OPTION
-# include <pam_mod_misc.h>
-#else
+#if !HAVE_PAM_OPTTAB
+# include "pam_opttab.h"
+#endif
+#if !HAVE_PAM_STD_OPTION && !HAVE_OPENPAM
 # include "pam_option.h"
 #endif
 
@@ -92,6 +95,15 @@
 # define vfork fork
 #endif
 
+#define	MODULE_NAME		"pam_ssh"
+#define	NEED_PASSPHRASE		"SSH passphrase: "
+#define DEF_KEYFILES		 "id_dsa,id_rsa,identity"
+#define ENV_PID_SUFFIX		"_AGENT_PID"
+#define ENV_SOCKET_SUFFIX	"_AUTH_SOCK"
+#define PAM_OPT_KEYFILES_NAME	"keyfiles"
+#define SEP_KEYFILES		","
+#define SSH_CLIENT_DIR		".ssh"
+
 #if !HAVE_OPENPAM && !HAVE_PAM_STRUCT_OPTIONS && !defined(PAM_OPT_STD_MAX)
 # define PAM_OPT_STD_MAX 0
 #endif
@@ -101,7 +113,7 @@ enum {
 };
 
 static struct opttab other_options[] = {
-	{ "keyfiles",	PAM_OPT_KEYFILES },
+	{ PAM_OPT_KEYFILES_NAME,	PAM_OPT_KEYFILES },
 	{ NULL, 0 }
 };
 
@@ -330,7 +342,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 
 	keyfiles = kfspec = NULL;
 #if HAVE_OPENPAM
-	if ((kfspec = openpam_get_option(pamh, OPT_KEYFILES)))
+	if ((kfspec = openpam_get_option(pamh, PAM_OPT_KEYFILES_NAME)))
 		if (!(kfspec = opt_arg(kfspec))) {
 			openpam_log(PAM_LOG_ERROR, "invalid keyfile list");
 			return PAM_SERVICE_ERR;

@@ -1,5 +1,5 @@
 dnl
-dnl $Id: acinclude.m4,v 1.6 2002/09/20 00:00:55 akorty Exp $
+dnl $Id: acinclude.m4,v 1.7 2002/09/23 13:32:20 akorty Exp $
 dnl
 dnl --with-pam-libdir (based on macro from pam_krb5 1.0.3)
 dnl
@@ -59,6 +59,10 @@ AC_DEFUN(AC_CHECK_PAM,
 
     AC_CHECK_LIB(pam, main, :,
         AC_MSG_ERROR(you must have PAM to use this product))
+
+    dnl Check for pam_mod_misc.h extensions to PAM.
+
+    AC_CHECK_HEADERS([pam_mod_misc.h])
 
     dnl Supply our own pam_get_pass() and pam_std_option() if this
     dnl system's PAM doesn't implement them
