@@ -1,0 +1,19 @@
+Version 1.6 released
+====================	
+
+2001-08-19  Andrew J. Korty  <ajk@iu.edu>
+
+	* authfd.c: Remove code that dealt with environment variables
+	(obsoleted by argument passing) which had previously been ifdeffed
+	out.
+
+	* pam_ssh.c, pam_ssh.h: Added keyfiles option to specify which key
+	files to use for authentication.  Only these keys will be given to
+	the agent in the session phase.
+
+	* log-client.c, log-client.h: Removed--moved functionality into
+	log.c and log.h.
+	
+	* authfd.c, authfd.h, authfile.c, authfile.h, cipher.c, key.c,
+	key.h, log.c, log.h, rijndael.c, rijndael.h, xmalloc.c: Updated
+	OpenSSH files to version 2.9p2.
