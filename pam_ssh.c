@@ -1,5 +1,5 @@
 /*-
- * Copyright (c) 1999, 2000 Andrew J. Korty
+ * Copyright (c) 1999, 2000, 2001, 2002 Andrew J. Korty
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.25 2001/09/18 01:40:28 akorty Exp $
+ * $Id: pam_ssh.c,v 1.26 2002/04/07 18:42:56 akorty Exp $
  */
 
 
@@ -50,10 +50,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#define	PAM_SM_AUTH
-#define	PAM_SM_SESSION
 #include <security/pam_modules.h>
-#ifdef HAVE_PAM_MOD_MISC
+#if HAVE_PAM_GET_PASS
 # include <security/pam_mod_misc.h>
 #else
 # include <pam_mod_misc.h>
@@ -604,5 +602,17 @@ pam_sm_close_session(pam_handle_t *pamh, int flags, int argc,
 	return PAM_SUCCESS;
 }
 
-
+#ifdef PAM_MODULE_ENTRY
 PAM_MODULE_ENTRY(MODULE_NAME);
+#else /* PAM_MODULE_ENTRY */
+#ifdef PAM_STATIC
+struct pam_module _modstruct = {
+	MODULE_NAME,
+	pam_sm_authenticate,
+	NULL,
+	NULL,
+	pam_sm_open_session, pam_sm_close_session,
+	NULL
+};
+#endif /* PAM_STATIC */
+#endif /* PAM_MODULE_ENTRY */
