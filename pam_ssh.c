@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.29 2002/04/09 00:47:02 akorty Exp $
+ * $Id: pam_ssh.c,v 1.30 2002/04/09 00:51:07 akorty Exp $
  */
 
 
@@ -612,6 +612,23 @@ pam_sm_close_session(pam_handle_t *pamh, int flags, int argc,
 	return PAM_SUCCESS;
 }
 
+
+PAM_EXTERN int
+pam_sm_acct_mgmt(pam_handle_t *pamh, int flags, int argc,
+    const char **argv)
+{
+	return PAM_IGNORE;
+}
+
+
+PAM_EXTERN int
+pam_sm_chauthtok(pam_handle_t *pamh, int flags, int argc,
+    const char **argv)
+{
+	return PAM_IGNORE;
+}
+
+
 #ifdef PAM_MODULE_ENTRY
 PAM_MODULE_ENTRY(MODULE_NAME);
 #else /* PAM_MODULE_ENTRY */
@@ -619,8 +636,8 @@ PAM_MODULE_ENTRY(MODULE_NAME);
 struct pam_module _modstruct = {
 	MODULE_NAME,
 	pam_sm_authenticate,
-	NULL,
-	NULL,
+	pam_sm_acct_mgmt,
+	pam_sm_chauthtok,
 	pam_sm_open_session, pam_sm_close_session,
 	NULL
 };
