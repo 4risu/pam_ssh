@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.h,v 1.4 2002/04/09 01:15:18 akorty Exp $
+ * $Id: pam_ssh.h,v 1.5 2002/08/16 15:41:28 akorty Exp $
  */
 
 
@@ -31,7 +31,6 @@
 
 #define	MODULE_NAME	"pam_ssh"
 #define	NEED_PASSPHRASE	"SSH passphrase: "
-#define	SSH_AGENT	"ssh-agent"
 
 #define ENV_PID_SUFFIX		"_AGENT_PID"
 #define ENV_SOCKET_SUFFIX	"_AUTH_SOCK"
