@@ -1,8 +1,3 @@
-# PAM module for SSH
-# $FreeBSD: src/lib/libpam/modules/pam_ssh/Makefile,v 1.2 2000/03/06 15:28:30 peter Exp $
-
-# SSHSRC=	${.CURDIR}/../../../../crypto/openssh
-
 LIB=		pam_ssh
 SHLIB_NAME=	pam_ssh.so
 SRCS=		atomicio.c authfd.c authfile.c bufaux.c buffer.c cipher.c \
