@@ -1,3 +1,33 @@
+/*-
+ * Copyright (c) 1999 Andrew J. Korty
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ *
+ * $FreeBSD: ports/security/openssh/files/pam_ssh.c,v 1.1 1999/11/29 07:09:44 green Exp $
+ *
+ */
+
+
 #include <sys/param.h>
 
 #include <fcntl.h>
@@ -8,8 +38,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#define PAM_SM_AUTH
-#define PAM_SM_SESSION
+#define	PAM_SM_AUTH
+#define	PAM_SM_SESSION
 #include <security/pam_modules.h>
 #include <security/pam_mod_misc.h>
 
@@ -18,9 +48,9 @@
 #include "ssh.h"
 #include "authfd.h"
 
-#define MODULE_NAME	"pam_ssh"
-#define NEED_PASSPHRASE	"Need passphrase for %s (%s).\nEnter passphrase: "
-#define PATH_SSH_AGENT	"/usr/local/bin/ssh-agent"
+#define	MODULE_NAME	"pam_ssh"
+#define	NEED_PASSPHRASE	"Need passphrase for %s (%s).\nEnter passphrase: "
+#define	PATH_SSH_AGENT	"__PREFIX__/bin/ssh-agent"
 
 
 void
@@ -84,9 +114,9 @@ pam_sm_authenticate(
 	key = RSA_new();
 	public_key = RSA_new();
 	saved_uid = getuid();
-	(void) setreuid(pwent->pw_uid, saved_uid);
+	(void)setreuid(pwent->pw_uid, saved_uid);
 	retval = load_public_key(identity, public_key, &comment_pub);
-	(void) setuid(saved_uid);
+	(void)setuid(saved_uid);
 	if (!retval) {
 		free(identity);
 		return PAM_AUTH_ERR;
@@ -111,10 +141,10 @@ pam_sm_authenticate(
 	 * Try to decrypt the private key with the passphrase provided.
 	 * If success, the user is authenticated.
 	 */
-	(void) setreuid(pwent->pw_uid, saved_uid);
+	(void)setreuid(pwent->pw_uid, saved_uid);
 	retval = load_private_key(identity, pass, key, &comment_priv);
 	free(identity);
-	(void) setuid(saved_uid);
+	(void)setuid(saved_uid);
 	if (!retval)
 		return PAM_AUTH_ERR;
 	/*
@@ -140,7 +170,7 @@ pam_sm_authenticate(
 		syslog(LOG_CRIT, "%m");
 		return PAM_SERVICE_ERR;
 	}
-	(void) memcpy(pwent_keep, pwent, sizeof *pwent_keep);
+	(void)memcpy(pwent_keep, pwent, sizeof *pwent_keep);
 	if ((retval = pam_set_data(pamh, "ssh_passwd_entry", pwent_keep,
 	    ssh_cleanup)) != PAM_SUCCESS) {
 		free(pwent_keep);
@@ -211,19 +241,19 @@ pam_sm_open_session(
 	}
 	/* start the agent as the user */
 	saved_uid = geteuid();
-	(void) seteuid(pwent->pw_uid);
+	(void)seteuid(pwent->pw_uid);
 	env_fp = fopen(env_file, "w");
 	pipe = popen(PATH_SSH_AGENT, "r");
-	(void) seteuid(saved_uid);
+	(void)seteuid(saved_uid);
 	if (!pipe) {
 		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, PATH_SSH_AGENT);
 		if (env_fp)
-			(void) fclose(env_fp);
+			(void)fclose(env_fp);
 		return PAM_SESSION_ERR;
 	}
 	while (fgets(parse, sizeof parse, pipe)) {
 		if (env_fp)
-			(void) fputs(parse, env_fp);
+			(void)fputs(parse, env_fp);
 		/*
 		 * Save environment for application with pam_putenv()
 		 * but also with putenv() for our own call to
@@ -234,15 +264,15 @@ pam_sm_open_session(
 			/* pass to the application ... */
 			if (!((retval = pam_putenv(pamh, parse)) ==
 			    PAM_SUCCESS && putenv(parse) == 0)) {
-				(void) pclose(pipe);
+				(void)pclose(pipe);
 				if (env_fp)
-					(void) fclose(env_fp);
+					(void)fclose(env_fp);
 				return PAM_SERVICE_ERR;
 			}
 		}
 	}
 	if (env_fp)
-		(void) fclose(env_fp);
+		(void)fclose(env_fp);
 	retval = pclose(pipe);
 	if (retval > 0) {
 		syslog(LOG_ERR, "%s: %s exited with status %d",
@@ -290,7 +320,7 @@ pam_sm_close_session(
 	if ((retval = pam_get_data(pamh, "ssh_agent_env",
 	    (const void **)&env_file)) != PAM_SUCCESS)
 		return retval;
-	(void) unlink(env_file);
+	(void)unlink(env_file);
 	return PAM_SUCCESS;
 }
 
