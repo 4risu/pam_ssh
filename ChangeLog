@@ -17,3 +17,9 @@ Version 1.6 released
 	* authfd.c, authfd.h, authfile.c, authfile.h, cipher.c, key.c,
 	key.h, log.c, log.h, rijndael.c, rijndael.h, xmalloc.c: Updated
 	OpenSSH files to version 2.9p2.
+
+2001-08-19  Andrew J. Korty  <ajk@iu.edu>
+
+	* pam_ssh.c: Only start one agent per user per host.  Thanks to
+	hmh@debian.org for the idea.  Keep a reference count by hard
+	linking files to the env file.
