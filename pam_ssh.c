@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.55 2002/08/15 11:57:00 akorty Exp $
+ * $Id: pam_ssh.c,v 1.56 2002/08/15 11:59:48 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -569,6 +569,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 		/* Ignore ECHILD in case a SIGCHLD handler is installed. */
 
+		child_status = 0;
 		if (waitpid_intr(child_pid, &child_status, 0) == -1 &&
 		    errno != ECHILD) {
 			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
