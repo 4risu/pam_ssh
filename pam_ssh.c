@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.71 2002/09/23 16:31:39 akorty Exp $
+ * $Id: pam_ssh.c,v 1.72 2002/10/30 15:12:53 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -104,12 +104,12 @@
 #define SEP_KEYFILES		","
 #define SSH_CLIENT_DIR		".ssh"
 
-#if !HAVE_OPENPAM && !HAVE_PAM_STRUCT_OPTIONS && !defined(PAM_OPT_STD_MAX)
-# define PAM_OPT_STD_MAX 0
-#endif
-
 enum {
+#if HAVE_OPENPAM || HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
 	PAM_OPT_KEYFILES = PAM_OPT_STD_MAX
+#else
+	PAM_OPT_KEYFILES
+#endif
 };
 
 static struct opttab other_options[] = {
@@ -558,6 +558,12 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			return PAM_SERVICE_ERR;
 			/* NOTREACHED */
 		case 0:		/* child */
+			if (setuid(pwent->pw_uid) == -1) {
+				pam_ssh_log(LOG_ERR,
+				    "setuid: cannot set user ID to %d: %m",
+				    pwent->pw_uid);
+				_exit(EX_NOPERM);
+			}
 			if (close(child_pipe[0]) == -1) {
 				pam_ssh_log(LOG_ERR, "close: %m");
 				_exit(EX_OSERR);
