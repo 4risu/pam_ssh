@@ -1,4 +1,14 @@
-$Id: NEWS,v 1.5 2002/08/10 01:37:56 akorty Exp $
+$Id: NEWS,v 1.6 2003/01/05 14:41:49 akorty Exp $
+
+Version 1.8
+===========
+
+This version is more portable about the way it juggles user IDs when
+starting the agent.  As a result, it works on Linux systems.  Also,
+it tries to run as the user rather than root as much as possible.
+
+Other portability changes were made--pam_ssh should now work on
+Mac OS X systems.
 
 Version 1.7
 ===========
