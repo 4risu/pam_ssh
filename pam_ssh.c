@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.67 2002/09/23 13:56:02 akorty Exp $
+ * $Id: pam_ssh.c,v 1.68 2002/09/23 16:16:55 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -77,14 +77,14 @@
 #if !HAVE_DECL_OPENPAM_BORROW_CRED || !HAVE_DECL_OPENPAM_RESTORE_CRED
 # include "openpam_cred.h"
 #endif
-#if !HAVE_PAM_GET_PASS
-# include "pam_get_pass.h"
+#if !HAVE_PAM_STRUCT_OPTTAB
+# include "pam_opttab.h"
 #endif
 #if !HAVE_PAM_STD_OPTION && !HAVE_OPENPAM
 # include "pam_option.h"
 #endif
-#if !HAVE_PAM_STRUCT_OPTTAB
-# include "pam_opttab.h"
+#if !HAVE_PAM_GET_PASS
+# include "pam_get_pass.h"
 #endif
 
 #if !defined(__unused)
