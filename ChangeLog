@@ -1,5 +1,7 @@
 2004-02-19  Andrew J. Korty  <ajk@iu.edu>
 
+	* pam.conf.example: Example PAM configuration.
+
 	* pam_ssh.c (add_keys, auth_via_key, pam_sm_authenticate): Improve
 	integer handling.
 
