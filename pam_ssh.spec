@@ -1,6 +1,6 @@
 Summary: pam_ssh package
 Name: pam_ssh
-Version: 1.8
+Version: 1.9
 Release: 1
 URL: http://sourceforge.net/projects/pam-ssh/
 Source0: %{name}-%{version}.tar.gz
