@@ -1,8 +1,26 @@
-2004-02-20  Andrew Korty  <ajk@iu.edu>
+2004-02-20  Andrew J. Korty  <ajk@iu.edu>
+
+	* pam_ssh.spec (Version): Bump.
+
+	* acinclude.m4: Use AC_REPLACE_FUNCS to provide OpenPAM cred
+	functions.
+
+	* strnvis.c, strnvis.h, vis.c, vis.h: Rename vis -> strnvis so
+	AC_REPLACE_FUNCS will pick it up.
+
+	* pam_ssh.c (pam_sm_authenticate): Simplify conditional
+	complication for code that gets passphrase.
+
+	* Makefile.am (pam_ssh_la_SOURCES): Move header files for
+	replacement functions to EXTRA_pam_ssh_la_SOURCES.
+
+	* configure.ac: Use AC_REPLACE_FUNCS to provide strnvis if needed.
+
+	* log.c: Include the right header for strnvis().
 
 	* Makefile.am (EXTRA_DIST): Add bootstrap.sh and pam_test.c.
 
-2004-02-19  Andrew Korty  <ajk@iu.edu>
+2004-02-19  Andrew J. Korty  <ajk@iu.edu>
 
 	* pam_test.c: Test dlopening pam_ssh.so and print any resulting
 	error messages.
