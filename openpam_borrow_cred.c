@@ -45,7 +45,6 @@
 #include <pam_appl.h>
 
 #include "openpam_cred.h"
-#include "pam_mod_misc.h"
 
 static void
 openpam_free_data(pam_handle_t *pamh, void *data, int status)
