@@ -2,6 +2,14 @@
  * Copyright (c) 1999, 2000, 2001, 2002 Andrew J. Korty
  * All rights reserved.
  *
+ * Copyright (c) 2001, 2002 Networks Associates Technology, Inc.
+ * All rights reserved.
+ *
+ * Portions of this software were developed for the FreeBSD Project by
+ * ThinkSec AS and NAI Labs, the Security Research Division of Network
+ * Associates, Inc.  under DARPA/SPAWAR contract N66001-01-C-8035
+ * ("CBOSS"), as part of the DARPA CHATS research program.
+ *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
  * are met:
@@ -23,7 +31,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.75 2002/11/05 20:51:29 akorty Exp $
+ * $Id: pam_ssh.c,v 1.76 2002/12/04 16:05:03 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
