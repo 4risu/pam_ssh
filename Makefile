@@ -5,6 +5,10 @@ SRCS=		atomicio.c authfd.c authfile.c bufaux.c buffer.c cipher.c \
 CFLAGS+=	-Wall
 DPADD+=		${LIBCRYPTO} ${LIBGCC_PIC}
 LDADD+=		-lcrypto
+OSVERSION!=     /sbin/sysctl -n kern.osreldate
+.if ${OSVERSION} <= 420001
+LDADD+= -lgcc_pic
+.endif
 INTERNALLIB=	yes
 INTERNALSTATICLIB=yes
 
