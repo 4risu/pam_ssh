@@ -1,5 +1,7 @@
 2002-08-11  Andrew J. Korty  <ajk@iu.edu>
 
+	* pam_ssh.8: Document the "keyfiles" option.
+
 	* pam_ssh.c: More bux fixes from Roderick Schertler (checking
 	strdup() return values and avoiding errno when it can't be
 	trusted).  Also, don't use openpam_log() even if its available.
