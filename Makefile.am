@@ -1,4 +1,4 @@
-# $Id: Makefile.am,v 1.11 2002/09/13 15:32:42 akorty Exp $
+# $Id: Makefile.am,v 1.12 2002/09/20 00:00:55 akorty Exp $
 
 lib_LTLIBRARIES		= pam_ssh.la
 pam_ssh_la_LDFLAGS	= -module
@@ -11,6 +11,7 @@ pam_ssh_la_SOURCES	= atomicio.c atomicio.h authfd.c authfd.h \
 			  xmalloc.c xmalloc.h openpam_cred.h
 libdir			= @PAMDIR@
 man_MANS		= pam_ssh.8
+AM_CFLAGS		= -Wall
 AUTOMAKE_OPTIONS	= dist-bzip2
 EXTRA_DIST		= $(man_MANS) pam_ssh.spec
 LIBTOOL_DEPS		= @LIBTOOL_DEPS@

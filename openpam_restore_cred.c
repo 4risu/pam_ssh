@@ -44,7 +44,7 @@
 
 #include <pam_appl.h>
 
-#include "pam_mod_misc.h"
+#include "openpam_cred.h"
 
 /*
  * OpenPAM extension

@@ -1,5 +1,5 @@
 dnl
-dnl $Id: acinclude.m4,v 1.5 2002/09/13 03:20:13 akorty Exp $
+dnl $Id: acinclude.m4,v 1.6 2002/09/20 00:00:55 akorty Exp $
 dnl
 dnl --with-pam-libdir (based on macro from pam_krb5 1.0.3)
 dnl
@@ -65,10 +65,11 @@ AC_DEFUN(AC_CHECK_PAM,
 
     AC_CHECK_LIB(pam, pam_get_pass, AC_DEFINE([HAVE_PAM_GET_PASS]),
         AC_LIBOBJ(pam_get_pass))
-    AC_CHECK_LIB(pam, pam_std_option, AC_DEFINE([HAVE_PAM_STD_OPTION]),
+    AC_CHECK_LIB(pam, pam_std_option,
+	AC_DEFINE([HAVE_PAM_STD_OPTION])
+	AC_CHECK_TYPE([struct options], AC_DEFINE([HAVE_PAM_STRUCT_OPTIONS]),,
+	    [pam_mod_misc.h]),
 	AC_LIBOBJ(pam_std_option))
-    AC_CHECK_LIB(pam, pam_test_option, AC_DEFINE([HAVE_PAM_TEST_OPTION]),
-	AC_LIBOBJ(pam_test_option))
 
     dnl Find out if we have OpenPAM.
 

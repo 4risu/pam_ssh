@@ -30,7 +30,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <pam_modules.h>
-#include "pam_mod_misc.h"
+
+#include "pam_get_pass.h"
 
 static int	 pam_conv_pass(pam_handle_t *, const char *, struct options *);
 

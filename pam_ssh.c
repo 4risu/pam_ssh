@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.62 2002/09/13 03:22:18 akorty Exp $
+ * $Id: pam_ssh.c,v 1.63 2002/09/20 00:00:55 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -63,7 +63,6 @@
 #endif
 
 #include <pam_modules.h>
-#include <pam_mod_misc.h>
 
 #include <openssl/dsa.h>
 #include <openssl/evp.h>
@@ -73,7 +72,17 @@
 #include "authfile.h"
 #include "log.h"
 #include "openpam_cred.h"
+#include "pam_opttab.h"
 #include "pam_ssh.h"
+
+#if !HAVE_PAM_GET_PASS
+# include "pam_get_pass.h"
+#endif
+#if HAVE_PAM_STD_OPTION
+# include <pam_mod_misc.h>
+#else
+# include "pam_option.h"
+#endif
 
 #if !defined(__unused)
 # define __unused
@@ -81,6 +90,10 @@
 
 #if !HAVE_WORKING_VFORK
 # define vfork fork
+#endif
+
+#if !HAVE_OPENPAM && !HAVE_PAM_STRUCT_OPTIONS && !defined(PAM_OPT_STD_MAX)
+# define PAM_OPT_STD_MAX 0
 #endif
 
 enum {
@@ -91,6 +104,17 @@ static struct opttab other_options[] = {
 	{ "keyfiles",	PAM_OPT_KEYFILES },
 	{ NULL, 0 }
 };
+
+char *
+opt_arg(const char *arg)
+{
+	char *retval;
+
+	if (!(retval = strchr(arg, '=')))
+		return retval;
+	++retval;
+	return retval;
+}
 
 /*
  * Generic logging function that tags a message with the module name,
@@ -289,10 +313,13 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	char *keyfiles;			/* list of key files to add */
 #if HAVE_OPENPAM
 	const char *kfspec;		/* list of key files to add */
+#elif HAVE_PAM_STRUCT_OPTIONS
+	char *kfspec;			/* list of key files to add */
+	struct options options;		/* options for pam_get_pass() */
 #else
 	char *kfspec;			/* list of key files to add */
+	int options;			/* options for pam_get_pass() */
 #endif
-	struct options options;		/* options for pam_get_pass() */
 	const char *pass;		/* passphrase */
 	const struct passwd *pwent;	/* user's passwd entry */
 	struct passwd *pwent_keep;	/* our own copy */
@@ -301,20 +328,34 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 
 	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV, 0);
 
-	keyfiles = NULL;
+	keyfiles = kfspec = NULL;
 #if HAVE_OPENPAM
-	if ((kfspec = openpam_get_option(pamh, OPT_KEYFILES))) {
-		if (!(kfspec = strchr(kfspec, '='))) {
+	if ((kfspec = openpam_get_option(pamh, OPT_KEYFILES)))
+		if (!(kfspec = opt_arg(kfspec))) {
 			openpam_log(PAM_LOG_ERROR, "invalid keyfile list");
 			return PAM_SERVICE_ERR;
 		}
-		++kfspec;
-	} else {
+	else
 		kfspec = DEF_KEYFILES;
-	}
-#else
+#elif HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
+	memset(&options, 0, sizeof options);
 	pam_std_option(&options, other_options, argc, argv);
 	if (!pam_test_option(&options, PAM_OPT_KEYFILES, &kfspec))
+		kfspec = DEF_KEYFILES;
+#else
+	options = 0;
+	for (; argc; argc--, argv++) {
+		struct opttab *p;
+
+		for (p = other_options; p->name != NULL; p++)
+			if (strcmp(*argv, p->name) == 0 &&
+			    !(kfspec = opt_arg(*argv))) {
+				pam_ssh_log(LOG_ERR, "invalid keyfile list");
+				return PAM_SERVICE_ERR;
+			}
+		pam_std_option(&options, *argv);
+	}
+	if (!kfspec)
 		kfspec = DEF_KEYFILES;
 #endif
 
@@ -335,8 +376,11 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 #if HAVE_OPENPAM
 	if ((retval = pam_get_authtok(pamh, PAM_AUTHTOK, &pass,
 	    NEED_PASSPHRASE)) != PAM_SUCCESS) {
-#else
+#elif HAVE_PAM_STRUCT_OPTIONS
 	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, &options))
+	    != PAM_SUCCESS) {
+#else
+	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, options))
 	    != PAM_SUCCESS) {
 #endif
 		openpam_restore_cred(pamh);
@@ -481,7 +525,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
            per-session filename later.  Start the agent if we can't open
 	   the file for reading. */
 
-	env_write = no_link = start_agent = 0;
+	env_write = child_pid = no_link = start_agent = 0;
 	env_read = NULL;
 	if ((env_write = open(per_agent, O_CREAT | O_EXCL | O_WRONLY, S_IRUSR))
 	    < 0 && !(env_read = fopen(per_agent, "r")))

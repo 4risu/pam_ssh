@@ -34,5 +34,15 @@
 
 struct passwd;
 
+#ifdef NGROUPS_MAX
+#define PAM_SAVED_CRED "pam_saved_cred"
+struct pam_saved_cred {
+	uid_t	 euid;
+	gid_t	 egid;
+	gid_t	 groups[NGROUPS_MAX];
+	int	 ngroups;
+};
+#endif
+
 int	openpam_borrow_cred(pam_handle_t *, const struct passwd *);
 int	openpam_restore_cred(pam_handle_t *);

@@ -22,17 +22,11 @@
  * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
+ *
+ * $Id: pam_opttab.h,v 1.1 2002/09/20 00:00:55 akorty Exp $
  */
 
-#include <pam_modules.h>
-#include "pam_mod_misc.h"
-
-
-/* Test if option is set in options */
-int
-pam_test_option(struct options *options, enum opt option, char **arg)
-{
-	if (arg != NULL)
-		*arg = options->opt[option].arg;
-	return options->opt[option].bool;
-}
+struct opttab {
+	const char *name;
+	int value;
+};

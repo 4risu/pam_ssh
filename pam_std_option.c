@@ -29,9 +29,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <syslog.h>
-
 #include <pam_appl.h>
-#include "pam_mod_misc.h"
+
+#include "pam_option.h"
 
 /* Everyone has to have these options. It is not an error to
  * specify them and then not use them.
@@ -109,60 +109,11 @@ pam_std_option(struct options *options, struct opttab other_options[],
 	}
 }
 
-/* Set option in options, errors to syslog */
-void
-pam_set_option(struct options *options, enum opt option)
-{
-	if (option < PAM_OPT_STD_MAX)
-		options->opt[option].bool = 1;
-#ifdef DEBUG
-	else
-		syslog(LOG_DEBUG, "PAM options: attempt to set option %d",
-		    option);
-#endif
-}
-
-/* Clear option in options, errors to syslog */
-void
-pam_clear_option(struct options *options, enum opt option)
-{
-	if (option < PAM_OPT_STD_MAX)
-		options->opt[option].bool = 0;
-#ifdef DEBUG
-	else
-		syslog(LOG_DEBUG, "PAM options: attempt to clear option %d",
-		    option);
-#endif
-}
-
-#ifdef DEBUG1
-enum { PAM_OPT_FOO=PAM_OPT_STD_MAX, PAM_OPT_BAR, PAM_OPT_BAZ, PAM_OPT_QUX };
-
-struct opttab other_options[] = {
-	{ "foo", PAM_OPT_FOO },
-	{ "bar", PAM_OPT_BAR },
-	{ "baz", PAM_OPT_BAZ },
-	{ "qux", PAM_OPT_QUX },
-	{ NULL, 0 }
-};
-
+/* Test if option is set in options */
 int
-main(int argc, const char *argv[])
+pam_test_option(struct options *options, enum opt option, char **arg)
 {
-	struct options options;
-	int i, opt;
-	char *arg;
-
-	pam_std_option(&options, other_options, argc, argv);
-	for (i = 0; i < PAM_MAX_OPTIONS; i++) {
-		opt = pam_test_option(&options, i, &arg);
-		if (opt) {
-			if (arg == NULL)
-				printf("%d []\n", i);
-			else
-				printf("%d [%s]\n", i, arg);
-		}
-	}
-	return 0;
+	if (arg != NULL)
+		*arg = options->opt[option].arg;
+	return options->opt[option].bool;
 }
-#endif
