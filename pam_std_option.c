@@ -31,6 +31,9 @@
 #include <syslog.h>
 #include <pam_appl.h>
 
+#if !HAVE_PAM_STRUCT_OPTTAB
+# include "pam_opttab.h"
+#endif
 #include "pam_option.h"
 
 /* Everyone has to have these options. It is not an error to
