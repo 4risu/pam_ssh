@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.58 2002/08/16 15:26:05 akorty Exp $
+ * $Id: pam_ssh.c,v 1.59 2002/08/16 15:40:05 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -474,10 +474,24 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			return PAM_SERVICE_ERR;
 			/* NOTREACHED */
 		case 0:		/* child */
-			close(child_pipe[0]);
+			if (close(child_pipe[0]) == -1) {
+				pam_ssh_log(LOG_ERR, "close: %m");
+				_exit(EX_OSERR);
+			}
 			if (child_pipe[1] != STDOUT_FILENO) {
-				dup2(child_pipe[1], STDOUT_FILENO);
-				close(child_pipe[1]);
+				if (dup2(child_pipe[1], STDOUT_FILENO) == -1) {
+					pam_ssh_log(LOG_ERR, "dup: %m");
+					_exit(EX_OSERR);
+				}
+				if (close(child_pipe[1]) == -1) {
+					pam_ssh_log(LOG_ERR, "close: %m");
+					_exit(EX_OSERR);
+				}
+			}
+			if (setgid(pwent->pw_gid) == -1) {
+				pam_ssh_log(LOG_ERR, "setgid: %s: %m",
+				    pwent->pw_gid);
+				_exit(EX_NOPERM);
 			}
 			if (setuid(pwent->pw_uid) == -1) {
 				pam_ssh_log(LOG_ERR, "setuid: %s: %m",
@@ -492,7 +506,10 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			_exit(127);
 			/* NOTREACHED */
 		}
-		close(child_pipe[1]);
+		if (close(child_pipe[1]) == -1) {
+			pam_ssh_log(LOG_ERR, "close: %m");
+			return PAM_SESSION_ERR;
+		}
 		if (!(env_read = fdopen(child_pipe[0], "r"))) {
 			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
 			close(env_write);
@@ -564,7 +581,11 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	}
 	close(env_write);
 
-	fclose(env_read);
+	if (fclose(env_read) != 0) {
+		pam_ssh_log(LOG_ERR, "fclose: %m");
+		return PAM_SESSION_ERR;
+	}
+
 	if (start_agent) {
 
 		/* Ignore ECHILD in case a SIGCHLD handler is installed. */
