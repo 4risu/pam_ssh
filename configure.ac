@@ -1,12 +1,13 @@
-dnl $Id: configure.ac,v 1.5 2003/01/05 14:36:09 akorty Exp $
+dnl $Id: configure.ac,v 1.6 2004/02/19 20:35:59 akorty Exp $
 
 dnl Process this file with autoconf to produce a configure script.
 
-AC_INIT(pam_ssh, 1.8, ajk@waterspout.com)
+AC_INIT([pam_ssh],[1.9],[ajk@waterspout.com])
+AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_SRCDIR([pam_ssh.c])
-AC_CANONICAL_SYSTEM
+AC_CANONICAL_TARGET([])
 AM_DISABLE_STATIC
-AM_INIT_AUTOMAKE(pam_ssh, 1.8)
+AM_INIT_AUTOMAKE(pam_ssh, 1.9)
 AM_PROG_LIBTOOL
 AC_SUBST(LIBTOOL_DEPS)
 
@@ -71,8 +72,7 @@ AC_CACHE_CHECK([for OpenSSL directory], ac_cv_openssldir, [
 
 		# Basic test to check for compatible version and correct linking
 		# *does not* test for RSA - that comes later.
-		AC_TRY_RUN(
-			[
+		AC_RUN_IFELSE([AC_LANG_SOURCE([[
 #include <string.h>
 #include <openssl/rand.h>
 int main(void) 
@@ -82,12 +82,11 @@ int main(void)
 	RAND_add(a, sizeof(a), sizeof(a));
 	return(RAND_status() <= 0);
 }
-			],
-			[
+			]])],[
 				found_crypto=1
 				break;
-			], []
-		)
+			],[
+		],[])
 
 		if test ! -z "$found_crypto" ; then
 			break;
@@ -105,7 +104,7 @@ int main(void)
 ])
 
 if (test ! -z "$ac_cv_openssldir" && test "x$ac_cv_openssldir" != "x(system)") ; then
-	AC_DEFINE(HAVE_OPENSSL)
+	AC_DEFINE(HAVE_OPENSSL, [], [Define if we have OpenSSL])
 	dnl Need to recover ssldir - test above runs in subshell
 	ssldir=$ac_cv_openssldir
 	if test ! -z "$ssldir" -a "x$ssldir" != "x/usr"; then
@@ -142,7 +141,7 @@ for WANTS_RSAREF in "" 1 ; do
 	else
 		LIBS="$saved_LIBS -lRSAglue -lrsaref"
 	fi
-	AC_TRY_RUN([
+	AC_RUN_IFELSE([AC_LANG_SOURCE([[
 #include <string.h>
 #include <openssl/rand.h>
 #include <openssl/rsa.h>
@@ -157,11 +156,10 @@ int main(void)
 	num = RSA_public_encrypt(sizeof(p_in) - 1, p_in, c, key, RSA_PKCS1_PADDING);
 	return(-1 == RSA_private_decrypt(num, c, p, key, RSA_PKCS1_PADDING));
 }
-	],
-	[
+	]])],[
 		rsa_works=1
 		break;
-	], [])
+	],[],[])
 done
 LIBS="$saved_LIBS"
 
@@ -186,26 +184,23 @@ fi
 
 # Sanity check OpenSSL headers
 AC_MSG_CHECKING([whether OpenSSL's headers match the library])
-AC_TRY_RUN(
-	[
+AC_RUN_IFELSE([AC_LANG_SOURCE([[
 #include <string.h>
 #include <openssl/opensslv.h>
 int main(void) { return(SSLeay() == OPENSSL_VERSION_NUMBER ? 0 : 1); }
-	],
-	[
+	]])],[
 		AC_MSG_RESULT(yes)
-	],
-	[
+	],[
 		AC_MSG_RESULT(no)
 		AC_MSG_ERROR(Your OpenSSL headers do not match your library)
-	]
-)
+	
+],[])
 
 dnl Checks for header files.
 
 AC_HEADER_STDC
 AC_HEADER_SYS_WAIT
-AC_CHECK_HEADERS(stdlib.h string.h)
+AC_CHECK_HEADERS(stdlib.h string.h vis.h)
 
 dnl Checks for typedefs, structures, and compiler characteristics.
 AC_C_CONST
@@ -215,13 +210,10 @@ AC_TYPE_SIZE_T
 AC_TYPE_UID_T
 
 dnl Checks for library functions.
-AC_FUNC_MALLOC
-AC_CHECK_FUNCS(memmove memset)
+AC_CHECK_FUNCS(memmove memset strnvis)
 AC_REPLACE_FUNCS(strlcpy)
 AC_CHECK_PAM
 
 AC_CONFIG_FILES([Makefile])
-LIB@&t@OBJS=`echo "$LIB@&t@OBJS" | sed 's,\.[[^.]]* ,$U&,g;s,\.[[^.]]*$,$U&,'`
-LTLIBOBJS=`echo "$LIB@&t@OBJS" | sed 's,\.[[^.]]* ,.lo ,g;s,\.[[^.]]*$,.lo,'`
 AC_SUBST(LTLIBOBJS)
 AC_OUTPUT
