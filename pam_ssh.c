@@ -120,7 +120,7 @@ env_new(void)
 
 
 static int
-env_put(ENV *self, char *s)
+env_put(const ENV *self, const char *s)
 {
 	struct env_entry	*env;
 
@@ -136,14 +136,14 @@ env_put(ENV *self, char *s)
 
 
 static void
-env_swap(ENV *self, int which)
+env_swap(const ENV *self, int which)
 {
 	environ = which ? self->e_environ_new : self->e_environ_orig;
 }
 
 
 static int
-env_commit(ENV *self)
+env_commit(const ENV *self)
 {
 	int			  n;
 	struct env_entry	 *p;
