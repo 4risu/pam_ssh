@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.45 2002/08/14 14:45:42 akorty Exp $
+ * $Id: pam_ssh.c,v 1.46 2002/08/14 14:49:27 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -173,10 +173,7 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 	   success, the user is authenticated. */
 
 	comment = NULL;
-	if ((retval = openpam_borrow_cred(pamh, user)) != PAM_SUCCESS) {
-		free(path);
-		return retval;
-	}
+	openpam_borrow_cred(pamh, user);
 	key = key_load_private(path, pass, &comment);
 	openpam_restore_cred(pamh);
 	free(path);
