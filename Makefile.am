@@ -1,13 +1,13 @@
-# $Id: Makefile.am,v 1.5 2002/08/09 18:26:02 akorty Exp $
+# $Id: Makefile.am,v 1.6 2002/08/09 18:33:24 akorty Exp $
 
 lib_LTLIBRARIES		= libpam_ssh.la
 libpam_ssh_la_LIBADD	= @LTLIBOBJS@
 libpam_ssh_la_SOURCES	= atomicio.c atomicio.h authfd.c authfd.h \
 			  authfile.c authfile.h bufaux.c bufaux.h \
-			  buffer.c buffer.h cipher.c cipher.h kex.h key.c \
-			  key.h log.c log.h pam_mod_misc.h pam_ssh.c \
-			  pam_ssh.h rijndael.c rijndael.h xmalloc.c \
-			  xmalloc.h
+			  buffer.c buffer.h cipher.c cipher.h getput.h \
+			  kex.h key.c key.h log.c log.h pam_mod_misc.h \
+			  pam_ssh.c pam_ssh.h rijndael.c rijndael.h \
+			  xmalloc.c xmalloc.h
 man_MANS		= pam_ssh.8
 securitydir		= @PAMDIR@
 AUTOMAKE_OPTIONS	= dist-bzip2
