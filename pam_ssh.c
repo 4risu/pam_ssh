@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.56 2002/08/15 11:59:48 akorty Exp $
+ * $Id: pam_ssh.c,v 1.57 2002/08/16 15:24:18 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -703,10 +703,16 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	pid = atoi(ssh_agent_pid);
 	if (pid <= 0)
 		return PAM_SESSION_ERR;
+	if ((retval = openpam_borrow_cred(pamh, pwent)) != PAM_SUCCESS) {
+		pam_ssh_log(LOG_ERR,
+		    "can't borrow credentials to kill agent: %m");
+		return retval;
+	}
 	if (kill(pid, SIGTERM) != 0) {
 		pam_ssh_log(LOG_ERR, "%s: %m", ssh_agent_pid);
 		return PAM_SESSION_ERR;
 	}
+	openpam_restore_cred(pamh);
 
 	return PAM_SUCCESS;
 }
