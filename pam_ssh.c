@@ -23,10 +23,11 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.32 2002/08/09 14:55:49 akorty Exp $
+ * $Id: pam_ssh.c,v 1.33 2002/08/09 15:32:06 akorty Exp $
  */
 
 
+#include <sys/cdefs.h>
 #include <sys/param.h>
 #include <sys/stat.h>
 #if HAVE_SYS_WAIT_H
@@ -70,6 +71,10 @@
 #include "authfile.h"
 #include "log.h"
 #include "pam_ssh.h"
+
+#if !defined(__unused)
+# define __unused
+#endif
 
 #if HAVE_OPENPAM
 # define pam_ssh_log openpam_log
@@ -254,14 +259,10 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	char *keyfiles;			/* list of key files to add */
 #if HAVE_OPENPAM
 	const char *kfspec;		/* list of key files to add */
-#endif
-#if HAVE_PAM_STD_OPTION
-	char *kfspec;			/* list of key files to add */
-	struct options options_struct;	/* options for pam_get_pass() */
-	struct options *options;	/* pointer for compatibility */
 #else
-	int options;			/* options for pam_get_pass() */
+	char *kfspec;			/* list of key files to add */
 #endif
+	struct options options;		/* options for pam_get_pass() */
 	const char *pass;		/* passphrase */
 	const struct passwd *pwent;	/* user's passwd entry */
 	struct passwd *pwent_keep;	/* our own copy */
@@ -282,22 +283,10 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	} else {
 		kfspec = DEF_KEYFILES;
 	}
-#elif HAVE_PAM_STD_OPTION
-	pam_std_option(&options_struct, other_options, argc, argv);
-	if (!pam_test_option(&options_struct, PAM_OPT_KEYFILES, &kfspec))
-		kfspec = DEF_KEYFILES;
-	options = &options_struct;
 #else
-	options = 0;
-	for (; argc; argc--, argv++)
-		if (strncmp(*argv, OPT_KEYFILES "=", sizeof OPT_KEYFILES)
-		    == 0) {
-			if (!(keyfiles = strchr(*argv, '=') + 1))
-				return PAM_AUTH_ERR;
-		} else if (strcmp(*argv, OPT_TRY_FIRST_PASS) == 0)
-			options |= PAM_OPT_TRY_FIRST_PASS;
-		else if (strcmp(*argv, OPT_USE_FIRST_PASS) == 0)
-			options |= PAM_OPT_USE_FIRST_PASS;
+	pam_std_option(&options, other_options, argc, argv);
+	if (!pam_test_option(&options, PAM_OPT_KEYFILES, &kfspec))
+		kfspec = DEF_KEYFILES;
 #endif
 
 	if ((retval = pam_get_user(pamh, &user, NULL)) != PAM_SUCCESS)
@@ -312,7 +301,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	if ((retval = pam_get_authtok(pamh, PAM_AUTHTOK, &pass,
 	    NEED_PASSPHRASE)) != PAM_SUCCESS)
 #else
-	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, options))
+	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, &options))
 	    != PAM_SUCCESS)
 #endif
 		return retval;
@@ -328,11 +317,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 		return PAM_SERVICE_ERR;
 	}
 	authenticated = 0;
-#if HAVE_OPENPAM || HAVE_PAM_STD_OPTION
 	keyfiles = strdup(kfspec);
-#else
-	keyfiles = strdup(keyfiles ? keyfiles : DEF_KEYFILES);
-#endif
 	for (file = strtok(keyfiles, SEP_KEYFILES); file;
 	     file = strtok(NULL, SEP_KEYFILES))
 		if (auth_via_key(pamh, file, dotdir, pwent, pass) ==

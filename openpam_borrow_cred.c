@@ -43,7 +43,7 @@
 
 #include <security/pam_appl.h>
 
-#include <security/pam_mod_misc.h>
+#include "pam_mod_misc.h"
 
 static void
 openpam_free_data(pam_handle_t *pamh, void *data, int status)
