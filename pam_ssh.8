@@ -32,7 +32,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.\" $Id: pam_ssh.8,v 1.4 2002/08/11 17:06:07 akorty Exp $
+.\" $Id: pam_ssh.8,v 1.5 2003/01/05 14:34:37 akorty Exp $
 .\"
 .Dd November 26, 2001
 .Dt PAM_SSH 8
@@ -147,6 +147,11 @@ SSH2 RSA keys
 .It Pa $HOME/.ssh2/id_dsa_*
 SSH2 DSA keys
 .El
+.Sh SEE ALSO
+.Xr ssh-agent 1 ,
+.Xr syslog 3 ,
+.Xr pam.conf 5 ,
+.Xr pam 8
 .Sh AUTHORS
 .Pp
 .An -nosplit
@@ -155,8 +160,3 @@ wrote
 .Nm .
 .An "Mark R V Murray"
 wrote this manual page.
-.Sh SEE ALSO
-.Xr ssh-agent 1 ,
-.Xr syslog 3 ,
-.Xr pam.conf 5 ,
-.Xr pam 8 .
