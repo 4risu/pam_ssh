@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.63 2002/09/20 00:00:55 akorty Exp $
+ * $Id: pam_ssh.c,v 1.64 2002/09/20 00:23:07 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -475,15 +475,12 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	/* dump output of ssh-agent in ~/.ssh */
 	if ((retval = pam_get_data(pamh, "ssh_passwd_entry",
-	    (const void **)&pwent)) != PAM_SUCCESS) {
-		openpam_restore_cred(pamh);
+	    (const void **)&pwent)) != PAM_SUCCESS)
 		return retval;
-	}
 
 	retval = openpam_borrow_cred(pamh, pwent);
 	if (retval != PAM_SUCCESS && retval != PAM_PERM_DENIED) {
 		pam_ssh_log(LOG_ERR, "can't drop privileges: %m");
-		openpam_restore_cred(pamh);
 		return retval;
 	}
 
