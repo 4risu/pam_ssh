@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.36 2002/08/11 14:52:12 akorty Exp $
+ * $Id: pam_ssh.c,v 1.37 2002/08/11 15:00:12 akorty Exp $
  */
 
 #include <sys/cdefs.h>
@@ -270,8 +270,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	int retval;			/* from calls */
 	const char *user;		/* username */
 
-	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV,
-	    0);
+	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV, 0);
 
 	keyfiles = NULL;
 #if HAVE_OPENPAM
@@ -320,8 +319,8 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 		RET_NO_MEM();
 	for (file = strtok(keyfiles, SEP_KEYFILES); file;
 	     file = strtok(NULL, SEP_KEYFILES))
-		if (auth_via_key(pamh, file, dotdir, pwent, pass) ==
-		    PAM_SUCCESS)
+		if (auth_via_key(pamh, file, dotdir, pwent, pass)
+		    == PAM_SUCCESS)
 			authenticated++;
 	free(dotdir);
 	free(keyfiles);
@@ -333,7 +332,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 
 	if (!(pwent_keep = malloc(sizeof *pwent)))
 		RET_NO_MEM();
-	(void) memcpy(pwent_keep, pwent, sizeof *pwent_keep);
+	memcpy(pwent_keep, pwent, sizeof *pwent_keep);
 	if ((retval = pam_set_data(pamh, "ssh_passwd_entry", pwent_keep,
 	    ssh_cleanup)) != PAM_SUCCESS) {
 		free(pwent_keep);
@@ -375,8 +374,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	char *tty_nodir;		/* tty without / chars */
 	char *cp;			/* scratch */
 
-	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV,
-	    0);
+	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV, 0);
 
 	/* dump output of ssh-agent in ~/.ssh */
 	if ((retval = pam_get_data(pamh, "ssh_passwd_entry",
@@ -398,7 +396,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	/* the per-agent file contains just the hostname */
 
-	(void) gethostname(hname, sizeof hname);
+	gethostname(hname, sizeof hname);
 	if (asprintf(&per_agent, "%s/.ssh/agent-%s", pwent->pw_dir, hname)
 	    == -1)
 		RET_NO_MEM();
@@ -425,8 +423,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	env_write = no_link = 0;
 	env_read = NULL;
-	if ((env_write = open(per_agent, O_CREAT | O_EXCL | O_WRONLY,
-	    S_IRUSR)) < 0 && !(env_read = fopen(per_agent, "r")))
+	if ((env_write = open(per_agent, O_CREAT | O_EXCL | O_WRONLY, S_IRUSR))
+	    < 0 && !(env_read = fopen(per_agent, "r")))
 		no_link = 1;
 	if (env_read) {
 		start_agent = 0;
@@ -439,7 +437,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME,
 			    SSH_AGENT);
 			if (env_write >= 0)
-				(void) close(env_write);
+				close(env_write);
 			return PAM_SESSION_ERR;
 		}
 	}
@@ -452,8 +450,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		/* parse environment definitions */
 
 		if (env_write >= 0)
-			(void) write(env_write, env_string,
-			    strlen(env_string));
+			write(env_write, env_string, strlen(env_string));
 		if (!(env_value = strchr(env_string, '=')) ||
 		    !(env_end = strchr(env_value, ';')))
 			continue;
@@ -461,14 +458,14 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 		/* pass to the application */
 
-		if (!((retval = pam_putenv(pamh, env_string)) ==
-		    PAM_SUCCESS)) {
+		if (!((retval = pam_putenv(pamh, env_string))
+		    == PAM_SUCCESS)) {
 			if (start_agent)
-				(void) pclose(env_read);
+				pclose(env_read);
 			else
-				(void) fclose(env_read);
+				fclose(env_read);
 			if (env_write >= 0)
-				(void) close(env_write);
+				close(env_write);
 			if (agent_socket)
 				free(agent_socket);
 			return PAM_SERVICE_ERR;
@@ -485,11 +482,11 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		    strlen(ENV_SOCKET_SUFFIX)], ENV_SOCKET_SUFFIX) == 0 &&
 		    !(agent_socket = strdup(env_value))) {
 			if (start_agent)
-				(void) pclose(env_read);
+				pclose(env_read);
 			else
-				(void) fclose(env_read);
+				fclose(env_read);
 			if (env_write >= 0)
-				(void) close(env_write);
+				close(env_write);
 			if (agent_socket)
 				free(agent_socket);
 			RET_NO_MEM();
@@ -499,11 +496,11 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		    (retval = pam_set_data(pamh, "ssh_agent_pid",
 		    agent_pid, ssh_cleanup)) != PAM_SUCCESS)) {
 			if (start_agent)
-				(void) pclose(env_read);
+				pclose(env_read);
 			else
-				(void) fclose(env_read);
+				fclose(env_read);
 			if (env_write >= 0)
-				(void) close(env_write);
+				close(env_write);
 			if (agent_pid)
 				free(agent_pid);
 			else
@@ -515,7 +512,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	}
 	if (env_write >= 0)
-		(void) close(env_write);
+		close(env_write);
 
 	if (start_agent) {
 		switch (retval = pclose(env_read)) {
@@ -544,7 +541,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			return PAM_SESSION_ERR;
 		}
 	} else
-		(void) fclose(env_read);
+		fclose(env_read);
 
 	if (!agent_socket)
 		return PAM_SESSION_ERR;
@@ -574,8 +571,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	for (cp = tty_nodir; cp = strchr(cp, '/'); )
 		*cp = '_';
 
-	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir,
-	    hname, tty_nodir) == -1) {
+	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir, hname,
+	    tty_nodir) == -1) {
 		free(tty_nodir);
 		RET_NO_MEM();
 	}
@@ -584,14 +581,14 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	/* save the per-session filename so we can delete it on session
            close */
 
-	if ((retval = pam_set_data(pamh, "ssh_agent_env_session",
-	    per_session, ssh_cleanup)) != PAM_SUCCESS) {
+	if ((retval = pam_set_data(pamh, "ssh_agent_env_session", per_session,
+	    ssh_cleanup)) != PAM_SUCCESS) {
 		free(per_session);
 		return retval;
 	}
 
-	(void) unlink(per_session);		/* remove cruft */
-	(void) link(per_agent, per_session);
+	unlink(per_session);	/* remove cruft */
+	link(per_agent, per_session);
 
 	return PAM_SUCCESS;
 }
@@ -609,7 +606,7 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 
 	if ((retval = pam_get_data(pamh, "ssh_agent_env_session",
 	    (const void **)&env_file)) == PAM_SUCCESS && env_file)
-		(void) unlink(env_file);
+		unlink(env_file);
 
 	/* Retrieve per-agent filename and check link count.  If it's
            greater than unity, other sessions are still using this
@@ -620,7 +617,7 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	    stat(env_file, &sb) == 0) {
 		if (sb.st_nlink > 1)
 			return PAM_SUCCESS;
-		(void) unlink(env_file);
+		unlink(env_file);
 	}
 
 	/* retrieve the agent's process id */
@@ -636,8 +633,7 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	if (pid <= 0)
 		return PAM_SESSION_ERR;
 	if (kill(pid, SIGTERM) != 0) {
-		pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME,
-		    ssh_agent_pid);
+		pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME, ssh_agent_pid);
 		return PAM_SESSION_ERR;
 	}
 
