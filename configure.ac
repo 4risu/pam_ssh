@@ -22,7 +22,7 @@ dnl LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 dnl OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 dnl SUCH DAMAGE.
 dnl
-dnl $Id: configure.ac,v 1.7 2004/02/19 21:15:23 akorty Exp $
+dnl $Id: configure.ac,v 1.8 2004/02/20 14:58:16 akorty Exp $
 
 dnl Process this file with autoconf to produce a configure script.
 
@@ -224,7 +224,7 @@ dnl Checks for header files.
 
 AC_HEADER_STDC
 AC_HEADER_SYS_WAIT
-AC_CHECK_HEADERS(stdlib.h string.h vis.h)
+AC_CHECK_HEADERS(stdlib.h string.h)
 
 dnl Checks for typedefs, structures, and compiler characteristics.
 AC_C_CONST
@@ -234,8 +234,8 @@ AC_TYPE_SIZE_T
 AC_TYPE_UID_T
 
 dnl Checks for library functions.
-AC_CHECK_FUNCS(memmove memset strnvis)
-AC_REPLACE_FUNCS(strlcpy)
+AC_CHECK_FUNCS(memmove memset)
+AC_REPLACE_FUNCS(strlcpy strnvis)
 AC_CHECK_PAM
 
 AC_CONFIG_FILES([Makefile])
