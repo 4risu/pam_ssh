@@ -1,3 +1,14 @@
+2002-04-09  Andrew J. Korty  <ajk@iu.edu>
+
+	* pam_ssh.h: FreeBSD changed the keyfile separator to ",".  I
+	don't know why they did this, but I don't really care, so I'll
+	change it too to remain consistent.
+
+	* pam_ssh.8: Import of manual page from FreeBSD.
+
+	* pam_ssh.c: Import changes from FreeBSD--mostly bugfixes.  Also,
+	define null PAM methods for phases we don't support.
+
 2002-04-07  Andrew J. Korty  <ajk@iu.edu>
 
 	* Makefile: Makefile is no longer needed--we use Autoconf and Automake.
