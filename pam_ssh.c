@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.33 2002/08/09 15:32:06 akorty Exp $
+ * $Id: pam_ssh.c,v 1.34 2002/08/10 21:32:39 akorty Exp $
  */
 
 
@@ -140,7 +140,7 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 
 	/* locate the user's private key file */
 
-	if (!asprintf(&path, "%s/%s", dir, file)) {
+	if (asprintf(&path, "%s/%s", dir, file) == -1) {
 		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		return PAM_SERVICE_ERR;
 	}
@@ -149,8 +149,10 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 	   success, the user is authenticated. */
 
 	comment = NULL;
-	if ((retval = openpam_borrow_cred(pamh, user)) != PAM_SUCCESS)
+	if ((retval = openpam_borrow_cred(pamh, user)) != PAM_SUCCESS) {
+		free(path);
 		return retval;
+	}
 	key = key_load_private(path, pass, &comment);
 	openpam_restore_cred(pamh);
 	free(path);
@@ -164,7 +166,7 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 	/* save the key and comment to pass to ssh-agent in the session
            phase */
 
-	if (!asprintf(&data_name, "ssh_private_key_%d", index)) {
+	if (asprintf(&data_name, "ssh_private_key_%d", index) == -1) {
 		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		free(comment);
 		return PAM_SERVICE_ERR;
@@ -176,7 +178,7 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 		free(comment);
 		return retval;
 	}
-	if (!asprintf(&data_name, "ssh_key_comment_%d", index)) {
+	if (asprintf(&data_name, "ssh_key_comment_%d", index) == -1) {
 		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		free(comment);
 		return PAM_SERVICE_ERR;
@@ -220,7 +222,7 @@ add_keys(pam_handle_t *pamh, char *socket)
 
 	final = 0;
 	for (index = 0; ; index++) {
-		if (!asprintf(&data_name, "ssh_private_key_%d", index)) {
+		if (asprintf(&data_name, "ssh_private_key_%d", index) == -1) {
 			pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 			ssh_close_authentication_connection(ac);
 			return PAM_SERVICE_ERR;
@@ -229,7 +231,7 @@ add_keys(pam_handle_t *pamh, char *socket)
 		free(data_name);
 		if (retval != PAM_SUCCESS)
 			break;
-		if (!asprintf(&data_name, "ssh_key_comment_%d", index)) {
+		if (asprintf(&data_name, "ssh_key_comment_%d", index) == -1) {
 			pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 			ssh_close_authentication_connection(ac);
 			return PAM_SERVICE_ERR;
@@ -312,7 +314,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
            specified keys, we'll do so here so we can cache them in the
            session phase */
 
-	if (!asprintf(&dotdir, "%s/%s", pwent->pw_dir, SSH_CLIENT_DIR)) {
+	if (asprintf(&dotdir, "%s/%s", pwent->pw_dir, SSH_CLIENT_DIR) == -1) {
 		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		return PAM_SERVICE_ERR;
 	}
