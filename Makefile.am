@@ -1,4 +1,4 @@
-# $Id: Makefile.am,v 1.10 2002/09/13 15:32:19 akorty Exp $
+# $Id: Makefile.am,v 1.11 2002/09/13 15:32:42 akorty Exp $
 
 lib_LTLIBRARIES		= pam_ssh.la
 pam_ssh_la_LDFLAGS	= -module
@@ -13,6 +13,7 @@ libdir			= @PAMDIR@
 man_MANS		= pam_ssh.8
 AUTOMAKE_OPTIONS	= dist-bzip2
 EXTRA_DIST		= $(man_MANS) pam_ssh.spec
+LIBTOOL_DEPS		= @LIBTOOL_DEPS@
 
 libtool: $(LIBTOOL_DEPS)
 	$(SHELL) ./config.status --recheck
