@@ -1,3 +1,41 @@
+2002-11-05  Michael Kiernan
+
+	* pam_ssh.c, configure.ac: Use fork() instead of vfork(), which
+	doesn't like us to call anything before execve() on some systems.
+
+2002-11-04  Patrice Dumas
+
+	* Makefile.am: Add new files to SOURCES.
+
+2002-11-04  Andrew J. Korty  <ajk@iu.edu>
+
+	* log.h: Define function name macros for systems that don't have them.
+
+2002-11-04  Michael Kiernan
+
+	* pam_ssh.c: System V won't let us use setuid() unless euid == 0,
+	so we temporarily regain root privileges first with
+	openpam_restore_cred() (which calls seteuid()).
+
+2002-10-30  Andrew J. Korty  <ajk@iu.edu>
+
+	* pam_ssh.c: Change real user ID to that of user before executing
+	ssh-agent.  ssh-agent in OpenSSH 3.5 doesn't like the real and
+	effective user IDs to be different but doesn't treat the error as
+	fatal and keeps on running in a weird state.
+
+2002-09-23  Andrew J. Korty  <ajk@iu.edu>
+
+	* pam_ssh.c: Prepare options parsing code for when we have more
+	than one custom option.
+
+	* authfd.c, strlcpy.h, xmalloc.c: Include strlcpy() declaration on
+	platforms that don't have it.
+
+	* acinclude.m4, openpam_cred.h, pam_ssh.c: Portability changes.
+
+	* pam_ssh.h: Obsoleted--moved into pam_ssh.c.
+
 2002-09-23  Patrice DUMAS
 
 	* pam_ssh.spec: Adjust to work with new install target (which uses
