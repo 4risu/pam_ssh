@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.52 2002/08/14 20:10:19 akorty Exp $
+ * $Id: pam_ssh.c,v 1.53 2002/08/14 20:54:36 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -443,14 +443,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	if ((retval = pam_set_data(pamh, "ssh_agent_env_agent", per_agent,
 	    ssh_cleanup)) != PAM_SUCCESS) {
 		free(per_agent);
-		return retval;
-	}
-
-	/* take on the user's privileges for writing files */
-
-	if ((retval = ) != PAM_SUCCESS) {
-		pam_ssh_log(LOG_ERR, "cannot borrow credentials from %s: %m",
-		    pwent->pw_name);
 		return retval;
 	}
 
