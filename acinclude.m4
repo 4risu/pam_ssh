@@ -22,7 +22,7 @@ dnl LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 dnl OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 dnl SUCH DAMAGE.
 dnl
-dnl $Id: acinclude.m4,v 1.11 2004/02/20 02:25:57 akorty Exp $
+dnl $Id: acinclude.m4,v 1.12 2004/02/20 14:58:07 akorty Exp $
 dnl
 dnl --with-pam-libdir (based on macro from pam_krb5 1.0.3)
 dnl
@@ -121,14 +121,7 @@ AC_DEFUN(AC_CHECK_PAM,
     dnl don't declare them.
 
     AC_CHECK_DECLS([openpam_borrow_cred, openpam_restore_cred])
-    AC_CHECK_LIB(pam, openpam_borrow_cred,
-	[AC_DEFINE([HAVE_OPENPAM_CRED], 1,
-	    [Define if we have the OpenPAM cred functions])],
-        [AC_LIBOBJ(openpam_borrow_cred)])
-    AC_CHECK_LIB(pam, openpam_restore_cred,
-	[AC_DEFINE([HAVE_OPENPAM_CRED], 1,
-	    [Define if we have the OpenPAM cred functions])],
-        [AC_LIBOBJ(openpam_restore_cred)])
+    AC_REPLACE_FUNCS(openpam_borrow_cred openpam_restore_cred)
 
     dnl Do we use const void *, or just void *?
 
