@@ -19,6 +19,8 @@ started and keys are added.
 %prep
 %setup -q
 
+%define _libdir /%{_lib}/security
+
 %build
 %configure --program-prefix=%{?_program_prefix:%{_program_prefix}}
 make clean
@@ -26,13 +28,14 @@ make
 
 %install
 rm -rf $RPM_BUILD_ROOT
-%makeinstall securitydir=$RPM_BUILD_ROOT/lib/security
+%makeinstall 
 
 %clean
 rm -rf $RPM_BUILD_ROOT
 
 %files
 %defattr(-,root,root)
+/lib/security/pam_ssh.so.*
 /lib/security/pam_ssh.so
 %{_mandir}/*/pam_ssh*
 
