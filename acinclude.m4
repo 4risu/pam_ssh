@@ -1,12 +1,12 @@
 dnl
-dnl $Id: acinclude.m4,v 1.4 2002/09/06 15:59:29 akorty Exp $
+dnl $Id: acinclude.m4,v 1.5 2002/09/13 03:20:13 akorty Exp $
 dnl
-dnl --with-pamdir (based on macro from pam_krb5 1.0.3)
+dnl --with-pam-libdir (based on macro from pam_krb5 1.0.3)
 dnl
 AC_DEFUN(AC_CHECK_PAM, 
 [
-    AC_ARG_WITH(pamdir,
-    AC_HELP_STRING([--with-pamdir=dir],
+    AC_ARG_WITH(pam-dir,
+    AC_HELP_STRING([--with-pam-dir=dir],
     [Where to put pam module [[LIBDIR/security]]]),
     [
         case "$withval" in
@@ -24,8 +24,8 @@ AC_DEFUN(AC_CHECK_PAM,
         esac
     ],
     [ 
-        for dir in /lib/security /usr/lib/security /usr/lib \
-               ${prefix}/lib ${prefix}/lib/security
+        for dir in /lib/security /usr/lib/security /usr/lib/pam /usr/lib \
+               ${prefix}/lib/security ${prefix}/lib/pam ${prefix}/lib
         do
             AC_MSG_CHECKING(if we can install PAM modules in ${dir})
             if test -d ${dir}; then
@@ -37,8 +37,22 @@ AC_DEFUN(AC_CHECK_PAM,
             fi
         done
         if test -z "${PAMDIR}"; then
-            AC_MSG_ERROR(couldn't figure it out: please use --with-pamdir)
+            AC_MSG_ERROR(couldn't figure it out: please use --with-pam-libdir)
         fi
+    ])
+
+    dnl Search for PAM headers
+
+    saved_CPPFLAGS="$CPPFLAGS"
+    AC_CACHE_CHECK([for PAM header subdirectory], ac_cv_pamincludedir, [
+        for dir in ${includedir}/security ${includedir}/pam /usr/include/security /usr/include/pam; do
+    	    CPPFLAGS="$saved_CPPFLAGS"
+    	    if test -f "$dir/pam_modules.h"; then
+    	        CPPFLAGS="-I$dir $saved_CPPFLAGS"
+	        ac_cv_pamincludedir=$dir
+	        break
+    	    fi
+	done
     ])
 
     dnl Abort if we have no PAM
@@ -53,6 +67,8 @@ AC_DEFUN(AC_CHECK_PAM,
         AC_LIBOBJ(pam_get_pass))
     AC_CHECK_LIB(pam, pam_std_option, AC_DEFINE([HAVE_PAM_STD_OPTION]),
 	AC_LIBOBJ(pam_std_option))
+    AC_CHECK_LIB(pam, pam_test_option, AC_DEFINE([HAVE_PAM_TEST_OPTION]),
+	AC_LIBOBJ(pam_test_option))
 
     dnl Find out if we have OpenPAM.
 
@@ -72,19 +88,6 @@ AC_DEFUN(AC_CHECK_PAM,
     AC_EGREP_HEADER([const void \*\*item], security/pam_appl.h,
         [AC_DEFINE(HAVE_PAM_CONST_PROTO) AC_MSG_RESULT(yes)],
         AC_MSG_RESULT(no))
-
-    dnl Check to see if this is Linux-PAM.  If it doesn't, assume that it
-    dnl is Solaris-like.
-
-    dnl Linux-PAM has the <security/pam_misc.h> header and a misc_conv
-    dnl conversation function.  We're keying off the misc_conv function
-    dnl here.
-
-    AC_CHECK_FUNC(misc_conv,
-	[ac_cv_pam_impl="Linux-PAM"; AC_DEFINE(PAM_LINUX_CODEBASE)],
-	[ac_cv_pam_impl="Solaris-like"; AC_DEFINE(PAM_SUN_CODEBASE)])
-    AC_MSG_CHECKING(PAM implementation)
-    AC_MSG_RESULT(${ac_cv_pam_impl})
 
     AC_SUBST(PAMDIR) 
 ])dnl
