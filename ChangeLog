@@ -1,3 +1,15 @@
+2002-09-23  Patrice DUMAS
+
+	* pam_ssh.spec: Adjust to work with new install target (which uses
+	libtool).
+
+2002-09-23  Andrew J. Korty  <ajk@iu.edu>
+
+	* Makefile.am, acinclude.m4, configure.ac, openpam_borrow_cred.c,
+	openpam_cred.h, openpam_restore_cred.c, pam_get_pass.c,
+	pam_get_pass.h, pam_option.h, pam_opttab.h, pam_ssh.c,
+	pam_std_option.c: Now builds and seems to work on Mac OS X.
+
 2002-09-13  Andrew J. Korty  <ajk@iu.edu>
 
 	* Makefile.am, configure.ac, ltconfig: Let libtool install the PAM
