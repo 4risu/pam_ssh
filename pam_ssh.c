@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.51 2002/08/14 20:09:01 akorty Exp $
+ * $Id: pam_ssh.c,v 1.52 2002/08/14 20:10:19 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -503,8 +503,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		close(child_pipe[1]);
 		if (!(env_read = fdopen(child_pipe[0], "r"))) {
 			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
-			if (env_write >= 0)
-				close(env_write);
+			close(env_write);
 			return PAM_SESSION_ERR;
 		}
 	}
@@ -528,8 +527,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		if ((retval = pam_putenv(pamh, env_string)) != PAM_SUCCESS) {
 			fclose(env_read);
 			waitpid_intr(child_pid, &child_status, 0);
-			if (env_write >= 0)
-				close(env_write);
+			close(env_write);
 			if (agent_socket)
 				free(agent_socket);
 			return retval;
@@ -547,8 +545,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		    !(agent_socket = strdup(env_value))) {
 			fclose(env_read);
 			waitpid_intr(child_pid, &child_status, 0);
-			if (env_write >= 0)
-				close(env_write);
+			close(env_write);
 			if (agent_socket)
 				free(agent_socket);
 			RET_NO_MEM();
@@ -559,8 +556,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		    agent_pid, ssh_cleanup)) != PAM_SUCCESS)) {
 			fclose(env_read);
 			waitpid_intr(child_pid, &child_status, 0);
-			if (env_write >= 0)
-				close(env_write);
+			close(env_write);
 			if (agent_pid)
 				free(agent_pid);
 			else
@@ -571,8 +567,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		}
 
 	}
-	if (env_write >= 0)
-		close(env_write);
+	close(env_write);
 
 	fclose(env_read);
 	if (start_agent) {
