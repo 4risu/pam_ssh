@@ -1,21 +1,33 @@
-2002-08-22  Andrew J. Korty  <ajk@iu.edu>
+2002-09-09  Andrew J. Korty  <ajk@iu.edu>
 
-	* Makefile.am, pam_ssh.spec: RPM specfile contributed by Patrice
-	DUMAS.
+	* pam_ssh.c: Try to stay on borrowed creds as long as possible.
 
-2002-08-11  Andrew J. Korty  <ajk@iu.edu>
+2002-09-01  Andrew J. Korty  <ajk@iu.edu>
+
+	* pam_ssh.c: Make the agent only produce Bourne-style shell
+	commands.  Unfortunately that makes the environment file useless
+	for users of other csh-style shells, but since we're parsing the
+	file now, we need it to be consistent.  Maybe we should learn how
+	to parse either file, or to translate the commands into those
+	appropriate for the user's shell.
+
+2002-08-22  Patrice DUMAS
+
+	* Makefile.am, pam_ssh.spec: RPM specfile.
+
+2002-08-11  Roderick Schertler
 
 	* pam_ssh.8: Document the "keyfiles" option.
 
-	* pam_ssh.c: More bux fixes from Roderick Schertler (checking
-	strdup() return values and avoiding errno when it can't be
-	trusted).  Also, don't use openpam_log() even if its available.
+	* pam_ssh.c: Check strdup() return values and avoid errno when it
+	can't be trusted).  Also, don't use openpam_log() even if its
+	available.
 
-2002-08-10  Andrew J. Korty  <ajk@iu.edu>
+2002-08-10  Roderick Schertler
 
-	* pam_ssh.c: Two bug fixes from Roderick Schertler: handle
-	asprintf error values correctly and substitute for slashes in tty
-	names when creating the agent environment file.
+	* pam_ssh.c: Two bug fixes: handle asprintf error values correctly
+	and substitute for slashes in tty names when creating the agent
+	environment file.
 
 Version 1.7 released
 ====================	
