@@ -121,7 +121,7 @@ env_new(void)
 
 
 static int
-env_put(const ENV *self, const char *s)
+env_put(ENV *self, const char *s)
 {
 	struct env_entry	*env;
 
@@ -144,7 +144,7 @@ env_swap(const ENV *self, int which)
 
 
 static int
-env_commit(const ENV *self)
+env_commit(ENV *self)
 {
 	int			  n;
 	struct env_entry	 *p;
@@ -174,7 +174,7 @@ env_destroy(ENV *self)
 	struct env_entry	 *p;
 
 	env_swap(self, 0);
-	while (p = SLIST_FIRST(&self->e_head)) {
+	while ((p = SLIST_FIRST(&self->e_head))) {
 		free(p->ee_env);
 		free(p);
 		SLIST_REMOVE_HEAD(&self->e_head, ee_entries);
@@ -367,7 +367,7 @@ pam_sm_open_session(
 	/* start the agent as the user */
 	saved_uid = geteuid();
 	(void)seteuid(pwent->pw_uid);
-	if (env_fp = fopen(env_file, "w"))
+	if ((env_fp = fopen(env_file, "w")))
 		(void)chmod(env_file, S_IRUSR);
 	pipe = popen(PATH_SSH_AGENT, "r");
 	(void)seteuid(saved_uid);
