@@ -1,4 +1,4 @@
-dnl $Id: configure.ac,v 1.3 2002/09/13 15:33:11 akorty Exp $
+dnl $Id: configure.ac,v 1.4 2002/11/05 20:38:25 akorty Exp $
 
 dnl Process this file with autoconf to produce a configure script.
 
@@ -215,7 +215,6 @@ AC_TYPE_SIZE_T
 AC_TYPE_UID_T
 
 dnl Checks for library functions.
-AC_FUNC_FORK
 AC_FUNC_MALLOC
 AC_CHECK_FUNCS(memmove memset)
 AC_REPLACE_FUNCS(strlcpy)

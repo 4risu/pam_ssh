@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.73 2002/11/04 19:50:06 akorty Exp $
+ * $Id: pam_ssh.c,v 1.74 2002/11/05 20:38:39 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -89,10 +89,6 @@
 
 #if !defined(__unused)
 # define __unused
-#endif
-
-#if !HAVE_WORKING_VFORK
-# define vfork fork
 #endif
 
 #define	MODULE_NAME		"pam_ssh"
@@ -548,7 +544,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			openpam_restore_cred(pamh);
 			return PAM_SERVICE_ERR;
 		}
-		switch (child_pid = vfork()) {
+		switch (child_pid = fork()) {
 		case -1:	/* error */
 			pam_ssh_log(LOG_ERR, "fork: %m");
 			close(child_pipe[0]);
