@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.69 2002/09/23 16:19:04 akorty Exp $
+ * $Id: pam_ssh.c,v 1.70 2002/09/23 16:19:36 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -478,7 +478,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	char *per_agent;		/* to store env */
 	char *per_session;		/* per-session filename */
 	const struct passwd *pwent;	/* user's passwd entry */
-	int retval;			/* from calls */
+	volatile int retval;		/* from calls */
 	volatile int start_agent;	/* start agent? */
 	const char *tty_raw;		/* raw tty or display name */
 	char *tty_nodir;		/* tty without / chars */
