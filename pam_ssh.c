@@ -31,7 +31,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.78 2004/02/19 20:47:56 akorty Exp $
+ * $Id: pam_ssh.c,v 1.79 2004/02/19 21:01:02 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -210,6 +210,11 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 	char *path;		/* to key files */
 	int retval;		/* from calls */
 
+	/* an int only goes so far */
+
+	if (index < 0)
+		return PAM_SERVICE_ERR;
+	  
 	/* locate the user's private key file */
 
 	if (asprintf(&path, "%s/%s", dir, file) == -1) {
@@ -290,7 +295,7 @@ add_keys(pam_handle_t *pamh, char *socket)
 	/* hand off each private key to the agent */
 
 	final = 0;
-	for (index = 0; ; index++) {
+	for (index = 0; index >= 0; index++) {
 		if (asprintf(&data_name, "ssh_private_key_%d", index) == -1) {
 			pam_ssh_log(LOG_CRIT, "out of memory");
 			ssh_close_authentication_connection(ac);
@@ -427,7 +432,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	     file = strtok(NULL, SEP_KEYFILES))
 		if (auth_via_key(pamh, file, dotdir, pwent, pass)
 		    == PAM_SUCCESS)
-			authenticated++;
+			authenticated = 1;
 	free(dotdir);
 	free(keyfiles);
 	if (!authenticated) {
