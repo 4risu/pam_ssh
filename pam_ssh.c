@@ -1,3 +1,7 @@
+#include <sys/param.h>
+
+#include <fcntl.h>
+#include <paths.h>
 #include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,12 +11,14 @@
 #define PAM_SM_AUTH
 #define PAM_SM_SESSION
 #include <security/pam_modules.h>
+#include <security/pam_mod_misc.h>
 
-#define IDENTITY_ADDED		"Identity added "
+#define IDENTITY_ADDED		"Identity added: "
 #define NEED_PASSPHRASE		"Need passphrase for "
 #define PATH_SSH_AGENT		"/usr/local/bin/ssh-agent"
 #define PATH_SSH_ADD		"/usr/local/bin/ssh-add"
 
+typedef struct passwd PASSWD;
 
 PAM_EXTERN int
 pam_sm_authenticate(
@@ -21,14 +27,18 @@ pam_sm_authenticate(
 	int		  argc,
 	const char	**argv)
 {
-	int			 options;	/* PAM options */
-	FILE			*pipe;		/* ssh-agent/-add */
-	int			 retval;	/* from PAM funcs. */
-	const char		*tty;		/* tty or display */
-	const char		*user;		/* username */
-	const char		*pp;		/* passphrase */
-	const struct passwd	*pw;		/* user's pw entry */
-	char			 parse[BUFSIZ];	/* commands output */
+	char		*env_end;		/* end of env */
+	char		*env_file;		/* to store env */
+	FILE		*env_fp;		/* env_file handle */
+	int		 options;		/* module options */
+	FILE		*pipe;			/* ssh-agent/-add handle */
+	int		 retval;		/* from PAM functions */
+	const char	*tty;			/* tty or display name */
+	const char	*user;			/* username */
+	const char	*pass;			/* passphrase */
+	const PASSWD	*pwent;			/* user's passwd entry */
+	char		 hname[MAXHOSTNAMELEN];	/* local hostname */
+	char		 parse[BUFSIZ];		/* commands output */
 
 	options = 0;
 	while (argc--)
@@ -39,15 +49,15 @@ pam_sm_authenticate(
 	/* need home directory to get at identity file */
 	if ((retval = pam_get_user(pamh, &user, NULL)) != PAM_SUCCESS)
 		return retval;
-	if (!(pw = getpwnam(user)) || !pw->pw_dir) {
+	if (!((pwent = getpwnam(user)) && pwent->pw_dir)) {
 		/* delay? */
 		return PAM_AUTH_ERR;
 	}
-	if (*tty == ':' && gethostname(hostname, sizeof hostname) == 0)
-		if (asprintf(&env_file, "%s/.ssh/agent-%s",
-		    pw->pw_dir, hostname, tty) == -1)
+	if (*tty == ':' && gethostname(hname, sizeof hname) == 0) {
+		if (asprintf(&env_file, "%s/.ssh/agent-%s%s",
+		    pwent->pw_dir, hname, tty) == -1)
 			return PAM_SERVICE_ERR;
-	else if (asprintf(&env_file, "%s/.ssh/agent-%s", pw->pw_dir,
+	} else if (asprintf(&env_file, "%s/.ssh/agent-%s", pwent->pw_dir,
 	    tty) == -1)
 		return PAM_SERVICE_ERR;
 	/* save the filename so we can delete the file on session close */
@@ -56,7 +66,7 @@ pam_sm_authenticate(
 		free(env_file);
 		return retval;
 	}
-	if (seteuid(pw->pw_uid) != 0) {
+	if (seteuid(pwent->pw_uid) != 0) {
 		free(env_file);
 		return PAM_AUTHINFO_UNAVAIL;
 	}
@@ -69,12 +79,12 @@ pam_sm_authenticate(
 	}
 	while (fgets(parse, sizeof parse, pipe)) {
 		if (env_fp)
-			(void) fputs(env, env_fp);
-		if (strchr(env, '=') || (env_end = strchr(env, ';'))) {
+			(void) fputs(parse, env_fp);
+		if (strchr(parse, '=') && (env_end = strchr(parse, ';'))) {
 			*env_end = '\0';
 			/* pass to the application ... */
-			if ((retval = pam_putenv(pamh, env)) !=
-			    PAM_SUCCESS && putenv(env) != 0) {
+			if (!((retval = pam_putenv(pamh, parse)) ==
+			    PAM_SUCCESS && putenv(parse) == 0)) {
 				(void) pclose(pipe);
 				if (env_fp)
 					(void) fclose(env_fp);
@@ -87,8 +97,10 @@ pam_sm_authenticate(
 	if (pclose(pipe) != 0) {
 		return PAM_AUTHINFO_UNAVAIL;
 	}
-	if (!(pipe = popen(PATH_SSH_ADD, "r+")))
+	if (!(pipe = popen(PATH_SSH_ADD " -p 2>&1", "r+"))) {
+		syslog(LOG_ERR, "%s: %m", PATH_SSH_ADD);
 		return PAM_AUTHINFO_UNAVAIL;
+	}
 	(void) fgets(parse, sizeof parse, pipe);
 	if (strncmp(parse, NEED_PASSPHRASE, sizeof NEED_PASSPHRASE - 1)
 	    != 0) {
@@ -97,15 +109,16 @@ pam_sm_authenticate(
 		return PAM_AUTHINFO_UNAVAIL;
 	}
 	/* pass prompt message to application and receive passphrase */
-	if ((retval = pam_get_pass(pamh, &pp, parse, options)) !=
+	if ((retval = pam_get_pass(pamh, &pass, parse, options)) !=
 	    PAM_SUCCESS) {
 		(void) pclose(pipe);
 		return retval;
 	}
-	(void) fputs(pp, pipe);		/* send passphrase */
+	(void) fprintf(pipe, "%s\n", pass);	/* send passphrase */
+	(void) fgets(parse, sizeof parse, pipe);
 	(void) fgets(parse, sizeof parse, pipe);
 	if (pclose(pipe) != 0)
-		return PAM_AUTHINFO_UNAVAIL;
+		return PAM_AUTH_ERR;
 	if (strncmp(parse, IDENTITY_ADDED, sizeof IDENTITY_ADDED - 1)
 	    != 0)
 		return PAM_AUTH_ERR;
