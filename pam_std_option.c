@@ -105,7 +105,7 @@ pam_std_option(struct options *options, struct opttab other_options[],
 			}
 		}
 		if (!found)
-			syslog(xfLOG_WARNING, "PAM option: %s invalid", argv[j]);
+			syslog(LOG_WARNING, "PAM option: %s invalid", argv[j]);
 	}
 }
 
