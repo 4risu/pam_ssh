@@ -33,6 +33,7 @@
 #include <sys/wait.h>
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <pwd.h>
 #include <signal.h>
 #include <stdio.h>
@@ -88,7 +89,7 @@ ssh_cleanup(pam_handle_t *pamh, void *data, int error_status)
  * for multiple keys.
  */
 
-int
+static int
 auth_via_key(
 	pam_handle_t		*pamh,
 	int			 type,
@@ -152,6 +153,58 @@ auth_via_key(
 	}
 	++index;
 	return PAM_SUCCESS;
+}
+
+
+typedef AuthenticationConnection AC;
+
+static int
+add_keys(pam_handle_t *pamh, char *socket)
+{
+	AC	*ac;		/* connection to ssh-agent */
+	char	*data_name;	/* PAM state */
+	char	*comment;	/* private key comment */
+	int	 final;		/* final return value */
+	int	 index;		/* for saved keys */
+	Key	*key;		/* user's private key */
+	int	 retval;	/* from calls */
+
+	/* connect to the agent */
+
+	if (!(ac = ssh_get_authentication_connection(socket))) {
+		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, socket);
+		return PAM_SESSION_ERR;
+	}
+
+	/* hand off each private key to the agent */
+
+	final = 0;
+	for (index = 0; ; index++) {
+		if (!asprintf(&data_name, "ssh_private_key_%d", index)) {
+			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+			ssh_close_authentication_connection(ac);
+			return PAM_SERVICE_ERR;
+		}
+		retval = pam_get_data(pamh, data_name, (const void **)&key);
+		free(data_name);
+		if (retval != PAM_SUCCESS)
+			break;
+		if (!asprintf(&data_name, "ssh_key_comment_%d", index)) {
+			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+			ssh_close_authentication_connection(ac);
+			return PAM_SERVICE_ERR;
+		}
+		retval = pam_get_data(pamh, data_name,
+		    (const void **)&comment);
+		free(data_name);
+		if (retval != PAM_SUCCESS)
+			break;
+		retval = ssh_add_identity(ac, key, comment);
+		if (!final)
+			final = retval;
+	}
+	ssh_close_authentication_connection(ac);
+	return final ? PAM_SUCCESS : PAM_SESSION_ERR;
 }
 
 
@@ -269,8 +322,6 @@ pam_sm_setcred(
 }
 
 
-typedef AuthenticationConnection AC;
-
 PAM_EXTERN int
 pam_sm_open_session(
 	pam_handle_t	 *pamh,
@@ -278,21 +329,19 @@ pam_sm_open_session(
 	int		  argc,
 	const char	**argv)
 {
-	AC		*ac;			/* to ssh-agent */
 	char		*agent_socket;		/* agent socket */
-	char		*comment;		/* on private key */
 	char		*env_end;		/* end of env */
-	char		*env_file;		/* to store env */
-	FILE		*env_fp;		/* env_file handle */
+	int		 env_fd;		/* env file descriptor */
+	FILE		*env_fp;		/* env file handle */
+	FILE		*env_stream;		/* env data source */
 	char		*env_value;		/* envariable value */
-	char		*data_name;		/* PAM state */
-	int		 final;			/* final return value */
-	int		 index;			/* for saved keys */
-	Key		*key;			/* user's private key */
-	FILE		*pipe;			/* ssh-agent handle */
+	int		 no_link;		/* link per-agent file? */
+	char		*per_agent;		/* to store env */
+	char		*per_session;		/* per-session filename */
 	const PASSWD	*pwent;			/* user's passwd entry */
 	int		 retval;		/* from calls */
 	uid_t		 saved_uid;		/* caller's uid */
+	int		 start_agent;		/* start agent? */
 	const char	*tty;			/* tty or display name */
 	char		 hname[MAXHOSTNAMELEN];	/* local hostname */
 	char		 env_string[BUFSIZ];   	/* environment string */
@@ -301,46 +350,83 @@ pam_sm_open_session(
 	if ((retval = pam_get_data(pamh, "ssh_passwd_entry",
 	    (const void **)&pwent)) != PAM_SUCCESS)
 		return retval;
-	/* use the tty or X display name in the filename */
-	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)&tty))
-	    != PAM_SUCCESS)
-		return retval;
-	if (gethostname(hname, sizeof hname) == 0) {
-		if (asprintf(&env_file, "%s/.ssh/agent-%s%s%s",
-		    pwent->pw_dir, hname, *tty == ':' ? "" : ":", tty)
-		    == -1) {
-			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
-			return PAM_SERVICE_ERR;
-		}
-	} else if (asprintf(&env_file, "%s/.ssh/agent-%s", pwent->pw_dir,
-	    tty) == -1) {
+
+	/*
+	 * Use reference counts to limit agents to one per user per host.
+	 *
+	 * Technique: Create an environment file containing information
+	 * about the agent.  Only one file is created, but it may be given
+	 * many names.  One name is given for the agent itself,
+	 * agent-<hostname>.  Another name is given for each session,
+	 * agent-<displayname> or agent-<ttyname>.  We delete the
+	 * per-session filename on session close, and when the link count
+	 * goes to unity on the per-agent file, we delete the file and kill
+	 * the agent.
+	 */
+
+	/* The per-agent file contains just the hostname. */
+
+	(void) gethostname(hname, sizeof hname);
+	if (asprintf(&per_agent, "%s/.ssh/agent-%s", pwent->pw_dir, hname)
+	    == -1) {
 		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
 		return PAM_SERVICE_ERR;
 	}
-	/* save the filename so we can delete the file on session close */
-	if ((retval = pam_set_data(pamh, "ssh_agent_env", env_file,
+
+	/*
+	 * Save the per-agent filename in case we want to delete it on
+	 * session close.
+	 */
+
+	if ((retval = pam_set_data(pamh, "ssh_agent_env_agent", per_agent,
 	    ssh_cleanup)) != PAM_SUCCESS) {
-		free(env_file);
+		free(per_agent);
 		return retval;
 	}
-	/* start the agent as the user */
+
+	/* Take on the user's privileges. */
+
 	saved_uid = geteuid();
 	(void) seteuid(pwent->pw_uid);
-	if ((env_fp = fopen(env_file, "w")))
-		(void) chmod(env_file, S_IRUSR);
-	pipe = popen(SSH_AGENT, "r");
-	(void) seteuid(saved_uid);
-	if (!pipe) {
-		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, SSH_AGENT);
-		if (env_fp)
-			(void) fclose(env_fp);
-		return PAM_SESSION_ERR;
+
+	no_link = 0;
+	env_fp = env_stream = NULL;
+	if ((env_fd = open(per_agent, O_CREAT | O_EXCL | O_WRONLY, S_IRUSR))
+	    >= 0)
+		env_fp = fdopen(env_fd, "w");
+	else if (!(env_stream = fopen(per_agent, "r")))
+		no_link = 1;
+
+	/*
+	 * If we open the file, we won't need an agent, so just relinquish
+	 * the user's privileges.  If we can't open the file, either
+	 * because it doesn't exist or because of an error, start a new
+	 * agent as the user.
+	 */
+
+	if (env_stream) {
+		start_agent = 0;
+		(void) seteuid(saved_uid);
+	} else {
+		start_agent = 1;
+		env_stream = popen(SSH_AGENT, "r");
+		(void) seteuid(saved_uid);
+		if (!env_stream) {
+			syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME,
+			    SSH_AGENT);
+			if (env_fp)
+				(void) fclose(env_fp);
+			free(per_agent);
+			return PAM_SESSION_ERR;
+		}
 	}
+
 	/*
 	 * Save environment for application with pam_putenv().
 	 */
+
 	agent_socket = NULL;
-	while (fgets(env_string, sizeof env_string, pipe)) {
+	while (fgets(env_string, sizeof env_string, env_stream)) {
 		if (env_fp)
 			(void) fputs(env_string, env_fp);
 		if (!(env_value = strchr(env_string, '=')) ||
@@ -350,9 +436,15 @@ pam_sm_open_session(
 		/* pass to the application ... */
 		if (!((retval = pam_putenv(pamh, env_string)) ==
 		    PAM_SUCCESS)) {
-			(void) pclose(pipe);
+			if (start_agent)
+				(void) pclose(env_stream);
+			else
+				(void) fclose(env_stream);
 			if (env_fp)
 				(void) fclose(env_fp);
+			if (agent_socket)
+				free(agent_socket);
+			free(per_agent);
 			return PAM_SERVICE_ERR;
 		}
 		*env_value++ = '\0';
@@ -360,67 +452,126 @@ pam_sm_open_session(
 		    strlen(ENV_SOCKET_SUFFIX)], ENV_SOCKET_SUFFIX) == 0 &&
 		    !(agent_socket = strdup(env_value))) {
 			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+			if (start_agent)
+				(void) pclose(env_stream);
+			else
+				(void) fclose(env_stream);
+			if (env_fp)
+				(void) fclose(env_fp);
+			if (agent_socket)
+				free(agent_socket);
+			free(per_agent);
 			return PAM_SERVICE_ERR;
 		} else if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_PID_SUFFIX)], ENV_PID_SUFFIX) == 0 &&
 		    (retval = pam_set_data(pamh, "ssh_agent_pid",
-		    env_value, ssh_cleanup)) != PAM_SUCCESS)
+		    env_value, ssh_cleanup)) != PAM_SUCCESS) {
+			if (start_agent)
+				(void) pclose(env_stream);
+			else
+				(void) fclose(env_stream);
+			if (env_fp)
+				(void) fclose(env_fp);
+			if (agent_socket)
+				free(agent_socket);
+			free(per_agent);
 			return retval;
+		}
 	}
 	if (env_fp)
 		(void) fclose(env_fp);
-	switch (retval = pclose(pipe)) {
-	case -1:
-		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, SSH_AGENT);
-		return PAM_SESSION_ERR;
-	case 0:
-		break;
-	case 127:
-		syslog(LOG_ERR, "%s: cannot execute %s", MODULE_NAME,
-		    SSH_AGENT);
-		return PAM_SESSION_ERR;
-	default:
-		syslog(LOG_ERR, "%s: %s exited %s %d", MODULE_NAME,
-		    SSH_AGENT, WIFSIGNALED(retval) ? "on signal" :
-		    "with status", WIFSIGNALED(retval) ? WTERMSIG(retval) :
-		    WEXITSTATUS(retval));
-		return PAM_SESSION_ERR;
-	}
-	if (!agent_socket)
-		return PAM_SESSION_ERR;
-	/* connect to the agent */
-	if (!(ac = ssh_get_authentication_connection(agent_socket))) {
-		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, agent_socket);
-		return PAM_SESSION_ERR;
-	}
-	/* hand off each private key to the agent */
-	final = 0;
-	for (index = 0; ; index++) {
-		if (!asprintf(&data_name, "ssh_private_key_%d", index)) {
-			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
-			ssh_close_authentication_connection(ac);
-			return PAM_SERVICE_ERR;
-		}
-		retval = pam_get_data(pamh, data_name, (const void **)&key);
-		free(data_name);
-		if (retval != PAM_SUCCESS)
+
+	if (start_agent) {
+		switch (retval = pclose(env_stream)) {
+		case -1:
+			syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME,
+			    SSH_AGENT);
+			if (agent_socket)
+				free(agent_socket);
+			free(per_agent);
+			return PAM_SESSION_ERR;
+		case 0:
 			break;
-		if (!asprintf(&data_name, "ssh_key_comment_%d", index)) {
-			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
-			ssh_close_authentication_connection(ac);
-			return PAM_SERVICE_ERR;
+		case 127:
+			syslog(LOG_ERR, "%s: cannot execute %s",
+			    MODULE_NAME, SSH_AGENT);
+			if (agent_socket)
+				free(agent_socket);
+			free(per_agent);
+			return PAM_SESSION_ERR;
+		default:
+			syslog(LOG_ERR, "%s: %s exited %s %d", MODULE_NAME,
+			    SSH_AGENT, WIFSIGNALED(retval) ? "on signal" :
+			    "with status", WIFSIGNALED(retval) ?
+			    WTERMSIG(retval) : WEXITSTATUS(retval));
+			if (agent_socket)
+				free(agent_socket);
+			free(per_agent);
+			return PAM_SESSION_ERR;
 		}
-		retval = pam_get_data(pamh, data_name,
-		    (const void **)&comment);
-		free(data_name);
-		if (retval != PAM_SUCCESS)
-			break;
-		retval = ssh_add_identity(ac, key, comment);
-		if (!final)
-			final = retval;
+	} else
+		(void) fclose(env_stream);
+
+	if (!agent_socket) {
+		free(per_agent);
+		return PAM_SESSION_ERR;
 	}
-	ssh_close_authentication_connection(ac);
-	return final ? PAM_SUCCESS : PAM_SESSION_ERR;
+
+	if (start_agent && (retval = add_keys(pamh, agent_socket))
+	    != PAM_SUCCESS) {
+		free(per_agent);
+		return retval;
+	}
+	free(agent_socket);
+
+	/*
+	 * If we couldn't access the per-agent file, don't link a
+	 * per-session filename to it.
+	 */
+
+	if (no_link)
+		return PAM_SUCCESS;
+
+	/* 
+	 * The per-session file contains the display name or tty name as
+	 * well as the hostname.
+	 */
+
+	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)&tty))
+	    != PAM_SUCCESS) {
+		free(per_agent);
+		return retval;
+	}
+	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir,
+	    hname, tty) == -1) {
+		syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
+		free(per_agent);
+		return PAM_SERVICE_ERR;
+	}
+
+	/*
+	 * Save the per-session filename so we can delete it on session
+	 * close.
+	 */
+
+	if ((retval = pam_set_data(pamh, "ssh_agent_env_session",
+	    per_session, ssh_cleanup)) != PAM_SUCCESS) {
+		free(per_session);
+		free(per_agent);
+		return retval;
+	}
+
+	/*
+	 * Remove any crufty per-session file with the same name before
+	 * linking to the per-agent file.
+	 */
+
+	(void) unlink(per_session);
+	(void) link(per_agent, per_session);
+	free(per_agent);
+	free(per_session);
+
+	return PAM_SUCCESS;
 }
 
 
@@ -435,20 +586,39 @@ pam_sm_close_session(
 	pid_t		 pid;		/* ssh-agent process id */
 	int	 	 retval;	/* from calls */
 	const char	*ssh_agent_pid;	/* ssh-agent pid string */
+	struct stat	 sb;		/* to check st_nlink */
 
-	/* retrieve environment filename, then remove the file */
-	if ((retval = pam_get_data(pamh, "ssh_agent_env",
+	if ((retval = pam_get_data(pamh, "ssh_agent_env_session",
+	    (const void **)&env_file)) == PAM_SUCCESS && env_file)
+		(void) unlink(env_file);
+
+	/*
+	 * Retrieve per-agent filename and check link count.  If it's
+	 * greater than unity, other sessions are still using this
+	 * agent.
+	 */
+
+	if ((retval = pam_get_data(pamh, "ssh_agent_env_agent",
 	    (const void **)&env_file)) != PAM_SUCCESS)
 		return retval;
+	if (!env_file || stat(env_file, &sb) != 0)
+		return PAM_SESSION_ERR;
+	if (sb.st_nlink > 1)
+		return PAM_SUCCESS;
+
 	(void) unlink(env_file);
+
 	/* retrieve the agent's process id */
+
 	if ((retval = pam_get_data(pamh, "ssh_agent_pid",
 	    (const void **)&ssh_agent_pid)) != PAM_SUCCESS)
 		return retval;
+
 	/*
 	 * Kill the agent.  SSH2 from SSH Communications Security does
 	 * not have a -k option, so we just call kill().
 	 */
+
 	pid = atoi(ssh_agent_pid);
 	if (ssh_agent_pid <= 0)
 		return PAM_SESSION_ERR;
@@ -456,6 +626,7 @@ pam_sm_close_session(
 		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, ssh_agent_pid);
 		return PAM_SESSION_ERR;
 	}
+
 	return PAM_SUCCESS;
 }
 
