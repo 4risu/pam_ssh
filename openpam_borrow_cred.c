@@ -37,6 +37,7 @@
 
 #include <sys/param.h>
 
+#include <grp.h>
 #include <pwd.h>
 #include <stdlib.h>
 #include <unistd.h>
