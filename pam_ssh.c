@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.47 2002/08/14 14:52:40 akorty Exp $
+ * $Id: pam_ssh.c,v 1.48 2002/08/14 14:54:34 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -623,8 +623,8 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	    (const void **)&pwent)) != PAM_SUCCESS)
 		return retval;
 
-	if ((retval = pam_get_data(pamh, "ssh_agent_env_session",
-	    (const void **)&env_file)) == PAM_SUCCESS && env_file) {
+	if (pam_get_data(pamh, "ssh_agent_env_session",
+	    (const void **)&env_file) == PAM_SUCCESS && env_file) {
 		openpam_borrow_cred(pamh, pwent);
 		unlink(env_file);
 		openpam_restore_cred(pamh);
