@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.48 2002/08/14 14:54:34 akorty Exp $
+ * $Id: pam_ssh.c,v 1.49 2002/08/14 19:40:35 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -52,6 +52,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sysexits.h>
 #include <unistd.h>
 
 #define PAM_SM_AUTH
@@ -75,13 +76,15 @@
 #include "authfd.h"
 #include "authfile.h"
 #include "log.h"
-#if !HAVE_OPENPAM_CRED
-# include "openpam_cred.h"
-#endif
+#include "openpam_cred.h"
 #include "pam_ssh.h"
 
 #if !defined(__unused)
 # define __unused
+#endif
+
+#if !HAVE_WORKING_VFORK
+# define vfork fork
 #endif
 
 #define RET_NO_MEM() \
@@ -118,6 +121,18 @@ pam_ssh_log(int priority, const char *fmt, ...)
 	vsyslog(priority, tagged ? tagged : fmt, ap);
 	free(tagged);
 	va_end(ap);
+}
+
+
+pid_t
+waitpid_intr(pid_t pid, int *status, int options)
+{
+	pid_t retval;
+
+	do {
+		retval = waitpid(retval, status, options);
+	} while (retval == -1 && errno == EINTR);
+	return retval;
 }
 
 
@@ -375,6 +390,11 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 {
 	char *agent_pid;		/* copy of agent PID */
 	char *agent_socket;		/* agent socket */
+	char *arg[2], *env[1];		/* to pass to execve() */
+	pid_t child_pid;		/* child process that spawns agent */
+	int child_pipe[2];		/* pipe to child process */
+	int child_status;		/* child process status */
+	char *cp;			/* scratch */
 	char *env_end;			/* end of env */
 	FILE *env_read;			/* env data source */
 	char env_string[BUFSIZ];	/* environment string */
@@ -389,7 +409,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	int start_agent;		/* start agent? */
 	const char *tty_raw;		/* raw tty or display name */
 	char *tty_nodir;		/* tty without / chars */
-	char *cp;			/* scratch */
 
 	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV, 0);
 
@@ -438,20 +457,48 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
            per-session filename later.  Start the agent if we can't open
 	   the file for reading. */
 
-	env_write = no_link = 0;
+	env_write = no_link = start_agent = 0;
 	env_read = NULL;
 	if ((env_write = open(per_agent, O_CREAT | O_EXCL | O_WRONLY, S_IRUSR))
 	    < 0 && !(env_read = fopen(per_agent, "r")))
 		no_link = 1;
-	if (env_read) {
-		start_agent = 0;
-		openpam_restore_cred(pamh);
-	} else {
+	openpam_restore_cred(pamh);
+	if (!env_read) {
 		start_agent = 1;
-		env_read = popen(SSH_AGENT, "r");
-		openpam_restore_cred(pamh);
-		if (!env_read) {
-			pam_ssh_log(LOG_ERR, "%s: %m", SSH_AGENT);
+		if (pipe(child_pipe) < 0) {
+			pam_ssh_log(LOG_ERR, "pipe: %m");
+			return PAM_SERVICE_ERR;
+		}
+		switch (child_pid = vfork()) {
+		case -1:	/* error */
+			pam_ssh_log(LOG_ERR, "fork: %m");
+			close(child_pipe[0]);
+			close(child_pipe[1]);
+			close(env_write);
+			return PAM_SERVICE_ERR;
+			/* NOTREACHED */
+		case 0:		/* child */
+			close(child_pipe[0]);
+			if (child_pipe[1] != STDOUT_FILENO) {
+				dup2(child_pipe[1], STDOUT_FILENO);
+				close(child_pipe[1]);
+			}
+			if (setuid(pwent->pw_uid) == -1) {
+				pam_ssh_log(LOG_ERR, "setuid: %s: %m",
+				    pwent->pw_name);
+				_exit(EX_NOPERM);
+			}
+			arg[0] = "ssh-agent";
+			arg[1] = NULL;
+			env[0] = NULL;
+			execve(PATH_SSH_AGENT, arg, env);
+			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
+			_exit(127);
+			/* NOTREACHED */
+		}
+		close(child_pipe[1]);
+		if (!(env_read = fdopen(child_pipe[0], "r"))) {
+			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
 			if (env_write >= 0)
 				close(env_write);
 			return PAM_SESSION_ERR;
@@ -475,10 +522,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		/* pass to the application */
 
 		if ((retval = pam_putenv(pamh, env_string)) != PAM_SUCCESS) {
-			if (start_agent)
-				pclose(env_read);
-			else
-				fclose(env_read);
+			fclose(env_read);
+			waitpid_intr(child_pid, &child_status, 0);
 			if (env_write >= 0)
 				close(env_write);
 			if (agent_socket)
@@ -496,10 +541,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_SOCKET_SUFFIX)], ENV_SOCKET_SUFFIX) == 0 &&
 		    !(agent_socket = strdup(env_value))) {
-			if (start_agent)
-				pclose(env_read);
-			else
-				fclose(env_read);
+			fclose(env_read);
+			waitpid_intr(child_pid, &child_status, 0);
 			if (env_write >= 0)
 				close(env_write);
 			if (agent_socket)
@@ -510,10 +553,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		    (!(agent_pid = strdup(env_value)) ||
 		    (retval = pam_set_data(pamh, "ssh_agent_pid",
 		    agent_pid, ssh_cleanup)) != PAM_SUCCESS)) {
-			if (start_agent)
-				pclose(env_read);
-			else
-				fclose(env_read);
+			fclose(env_read);
+			waitpid_intr(child_pid, &child_status, 0);
 			if (env_write >= 0)
 				close(env_write);
 			if (agent_pid)
@@ -529,31 +570,33 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	if (env_write >= 0)
 		close(env_write);
 
+	fclose(env_read);
 	if (start_agent) {
-		switch (retval = pclose(env_read)) {
-		case -1:
-			pam_ssh_log(LOG_ERR, "%s: %m", SSH_AGENT);
-			if (agent_socket)
-				free(agent_socket);
-			return PAM_SESSION_ERR;
-		case 0:
-			break;
-		case 127:
-			pam_ssh_log(LOG_ERR, "cannot execute %s", SSH_AGENT);
-			if (agent_socket)
-				free(agent_socket);
-			return PAM_SESSION_ERR;
-		default:
-			pam_ssh_log(LOG_ERR, "%s exited %s %d",
-			    SSH_AGENT, WIFSIGNALED(retval) ? "on signal" :
-			    "with status", WIFSIGNALED(retval) ?
-			    WTERMSIG(retval) : WEXITSTATUS(retval));
+		if (waitpid_intr(child_pid, &child_status, 0) == -1) {
+			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
 			if (agent_socket)
 				free(agent_socket);
 			return PAM_SESSION_ERR;
 		}
-	} else
-		fclose(env_read);
+		if (child_status != 0) {
+			if (WIFSIGNALED(child_status))
+				pam_ssh_log(LOG_ERR, "%s exited on signal %d",
+				    PATH_SSH_AGENT, WTERMSIG(child_status));
+			else
+				if (WEXITSTATUS(retval) == 127)
+					pam_ssh_log(LOG_ERR,
+					    "cannot execute %s",
+					    PATH_SSH_AGENT);
+				else
+					pam_ssh_log(LOG_ERR,
+					    "%s exited with status %d",
+					    PATH_SSH_AGENT,
+					    WEXITSTATUS(child_status));
+			if (agent_socket)
+				free(agent_socket);
+			return PAM_SESSION_ERR;
+		}
+	}
 
 	if (!agent_socket)
 		return PAM_SESSION_ERR;
