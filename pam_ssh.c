@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.39 2002/08/11 16:53:18 akorty Exp $
+ * $Id: pam_ssh.c,v 1.40 2002/08/11 17:01:47 akorty Exp $
  */
 
 #include <sys/cdefs.h>
@@ -69,6 +69,7 @@
 #include "authfd.h"
 #include "authfile.h"
 #include "log.h"
+#include "openpam_cred.h"
 #include "pam_ssh.h"
 
 #if !defined(__unused)
@@ -89,9 +90,6 @@ static struct opttab other_options[] = {
 	{ "keyfiles",	PAM_OPT_KEYFILES },
 	{ NULL, 0 }
 };
-
-static void key_cleanup(pam_handle_t *, void *, int);
-static void ssh_cleanup(pam_handle_t *, void *, int);
 
 static void
 pam_ssh_log(int priority, const char *fmt, ...)
@@ -149,7 +147,6 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 	Key *key;		/* user's key */
 	char *path;		/* to key files */
 	int retval;		/* from calls */
-	uid_t saved_uid;	/* caller's uid */
 
 	/* locate the user's private key file */
 
@@ -376,7 +373,6 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	char *per_session;		/* per-session filename */
 	const struct passwd *pwent;	/* user's passwd entry */
 	int retval;			/* from calls */
-	uid_t saved_uid;		/* caller's uid */
 	int start_agent;		/* start agent? */
 	const char *tty_raw;		/* raw tty or display name */
 	char *tty_nodir;		/* tty without / chars */
@@ -572,7 +568,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	if (!(tty_nodir = strdup(tty_raw)))
 		RET_NO_MEM();
-	for (cp = tty_nodir; cp = strchr(cp, '/'); )
+	for (cp = tty_nodir; (cp = strchr(cp, '/')); )
 		*cp = '_';
 
 	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir, hname,
