@@ -26,10 +26,13 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: strnvis.c,v 1.1 2004/02/20 14:52:00 akorty Exp $
+ * $Id: strnvis.c,v 1.2 2004/02/20 20:43:03 akorty Exp $
  */
 
+#include <sys/types.h>
+
 #include <ctype.h>
+#include <limits.h>
 #include <string.h>
 
 #include "strnvis.h"
