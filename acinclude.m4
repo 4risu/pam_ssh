@@ -22,14 +22,15 @@ dnl LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 dnl OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 dnl SUCH DAMAGE.
 dnl
-dnl $Id: acinclude.m4,v 1.10 2004/02/19 20:47:56 akorty Exp $
+dnl $Id: acinclude.m4,v 1.11 2004/02/20 02:25:57 akorty Exp $
 dnl
 dnl --with-pam-libdir (based on macro from pam_krb5 1.0.3)
 dnl
 AC_DEFUN(AC_CHECK_PAM, 
 [
     AC_ARG_WITH(pam-dir,
-    AS_HELP_STRING(--with-pam-dir=dir,Where to put pam module [[LIBDIR/security]]),
+    AC_HELP_STRING(--with-pam-dir=dir,
+        [Where to put pam module [[LIBDIR/security]]]),
     [
         case "$withval" in
         yes|no)
@@ -86,31 +87,34 @@ AC_DEFUN(AC_CHECK_PAM,
 
     AC_CHECK_HEADERS([pam_mod_misc.h],,, [#include <pam_modules.h>])
 
-    dnl Supply our own pam_get_pass() and pam_std_option() if this
-    dnl system's PAM doesn't implement them
+    dnl Some systems keep these extensions in a separate library
 
-    AC_CHECK_LIB(pam, pam_get_pass, AC_DEFINE([HAVE_PAM_GET_PASS], [],
-	 [Define if we have pam_get_pass()]),
-	 [AC_LIBOBJ(pam_get_pass)])
-    AC_CHECK_LIB(pam, pam_std_option,
-	[AC_DEFINE([HAVE_PAM_STD_OPTION], [],
-	    [Define if we have pam_std_option()])
-	AC_CHECK_TYPE([struct options],
-	    AC_DEFINE([HAVE_PAM_STRUCT_OPTIONS], [],
-		[Define if PAM uses struct options]),,
+    AC_SEARCH_LIBS([pam_get_data], [pam pam_misc])
+    AC_SEARCH_LIBS([pam_get_item], [pam pam_misc])
+    AC_SEARCH_LIBS([pam_get_pass], [pam pam_misc],
+        [AC_DEFINE([HAVE_PAM_GET_PASS], 1,
+	    [Define if we have pam_get_pass()])],
+	[AC_LIBOBJ(pam_get_pass)])
+    AC_SEARCH_LIBS([pam_get_user], [pam pam_misc])
+    AC_SEARCH_LIBS([pam_putenv], [pam pam_misc])
+    AC_SEARCH_LIBS([pam_std_option], [pam pam_misc],
+        [AC_DEFINE([HAVE_PAM_STD_OPTION], 1,
+	    [Define if we have pam_std_option()])],
+        [AC_LIBOBJ(pam_std_option)])
+
+    AC_CHECK_TYPE([struct options], AC_DEFINE([HAVE_PAM_STRUCT_OPTIONS], 1,
+	[Define if PAM uses struct options]),,
 	    [#include <pam_modules.h>
 #include <pam_mod_misc.h>])
-	AC_CHECK_TYPE([struct opttab],
-	    AC_DEFINE([HAVE_PAM_STRUCT_OPTTAB], [],
-		[Define if PAM uses struct opttab]),,
+    AC_CHECK_TYPE([struct opttab], AC_DEFINE([HAVE_PAM_STRUCT_OPTTAB], 1,
+	[Define if PAM uses struct opttab]),,
 	    [#include <pam_modules.h>
-#include <pam_mod_misc.h>])],
-	[AC_LIBOBJ(pam_std_option)])
+#include <pam_mod_misc.h>])
 
     dnl Find out if we have OpenPAM.
 
     AC_CHECK_LIB(pam, openpam_log,
-	[AC_DEFINE([HAVE_OPENPAM], [], [Define if we have OpenPAM])])
+	[AC_DEFINE([HAVE_OPENPAM], 1, [Define if we have OpenPAM])])
 
     dnl Supply our own OpenPAM cred functions if this system's PAM
     dnl doesn't implement them.  Other systems implement them but
@@ -118,11 +122,11 @@ AC_DEFUN(AC_CHECK_PAM,
 
     AC_CHECK_DECLS([openpam_borrow_cred, openpam_restore_cred])
     AC_CHECK_LIB(pam, openpam_borrow_cred,
-	[AC_DEFINE([HAVE_OPENPAM_CRED], [],
+	[AC_DEFINE([HAVE_OPENPAM_CRED], 1,
 	    [Define if we have the OpenPAM cred functions])],
         [AC_LIBOBJ(openpam_borrow_cred)])
     AC_CHECK_LIB(pam, openpam_restore_cred,
-	[AC_DEFINE([HAVE_OPENPAM_CRED], [],
+	[AC_DEFINE([HAVE_OPENPAM_CRED], 1,
 	    [Define if we have the OpenPAM cred functions])],
         [AC_LIBOBJ(openpam_restore_cred)])
 
@@ -130,7 +134,7 @@ AC_DEFUN(AC_CHECK_PAM,
 
     AC_MSG_CHECKING(whether PAM prototypes use const pointers)
     AC_EGREP_HEADER([const void \*\*item], security/pam_appl.h,
-        [AC_DEFINE(HAVE_PAM_CONST_PROTO, [],
+        [AC_DEFINE(HAVE_PAM_CONST_PROTO, 1,
 	    [Define if PAM prototypes use const pointers]) AC_MSG_RESULT(yes)],
         AC_MSG_RESULT(no))
 
