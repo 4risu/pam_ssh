@@ -64,17 +64,8 @@ int	decode_reply(int type);
 int
 ssh_get_authentication_socket(const char *authsocket)
 {
-#if 0
-	const char *authsocket;
-#endif
 	int sock, len;
 	struct sockaddr_un sunaddr;
-
-#if 0
-	authsocket = getenv(SSH_AUTHSOCKET_ENV_NAME);
-	if (!authsocket)
-		return -1;
-#endif
 
 	sunaddr.sun_family = AF_UNIX;
 	strlcpy(sunaddr.sun_path, authsocket, sizeof(sunaddr.sun_path));
@@ -165,10 +156,7 @@ ssh_request_reply(AuthenticationConnection *auth, Buffer *request, Buffer *reply
 void
 ssh_close_authentication_socket(int sock)
 {
-#if 0
-	if (getenv(SSH_AUTHSOCKET_ENV_NAME))
-#endif
-		close(sock);
+	close(sock);
 }
 
 /*
