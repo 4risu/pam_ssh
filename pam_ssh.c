@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.60 2002/09/02 01:38:14 akorty Exp $
+ * $Id: pam_ssh.c,v 1.61 2002/09/10 02:16:51 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -86,12 +86,6 @@
 #if !HAVE_WORKING_VFORK
 # define vfork fork
 #endif
-
-#define RET_NO_MEM() \
-	do { \
-		pam_ssh_log(LOG_CRIT, "out of memory"); \
-		return PAM_SERVICE_ERR; \
-	} while (0)
 
 enum {
 	PAM_OPT_KEYFILES = PAM_OPT_STD_MAX
@@ -181,19 +175,21 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 
 	/* locate the user's private key file */
 
-	if (asprintf(&path, "%s/%s", dir, file) == -1)
-		RET_NO_MEM();
+	if (asprintf(&path, "%s/%s", dir, file) == -1) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		return PAM_SERVICE_ERR;
+	}
 
 	/* Try to decrypt the private key with the passphrase provided.  If
 	   success, the user is authenticated. */
 
 	comment = NULL;
-	openpam_borrow_cred(pamh, user);
 	key = key_load_private(path, pass, &comment);
-	openpam_restore_cred(pamh);
 	free(path);
-	if (!comment && !(comment = strdup(file)))
-		RET_NO_MEM();
+	if (!comment && !(comment = strdup(file))) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		return PAM_SERVICE_ERR;
+	}
 	if (!key) {
 		free(comment);
 		return PAM_AUTH_ERR;
@@ -204,7 +200,8 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 
 	if (asprintf(&data_name, "ssh_private_key_%d", index) == -1) {
 		free(comment);
-		RET_NO_MEM();
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		return PAM_SERVICE_ERR;
 	}
 	retval = pam_set_data(pamh, data_name, key, key_cleanup);
 	free(data_name);
@@ -214,8 +211,9 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 		return retval;
 	}
 	if (asprintf(&data_name, "ssh_key_comment_%d", index) == -1) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
 		free(comment);
-		RET_NO_MEM();
+		return PAM_SERVICE_ERR;
 	}
 	retval = pam_set_data(pamh, data_name, comment, ssh_cleanup);
 	free(data_name);
@@ -257,16 +255,18 @@ add_keys(pam_handle_t *pamh, char *socket)
 	final = 0;
 	for (index = 0; ; index++) {
 		if (asprintf(&data_name, "ssh_private_key_%d", index) == -1) {
+			pam_ssh_log(LOG_CRIT, "out of memory");
 			ssh_close_authentication_connection(ac);
-			RET_NO_MEM();
+			return PAM_SERVICE_ERR;
 		}
 		retval = pam_get_data(pamh, data_name, (const void **)&key);
 		free(data_name);
 		if (retval != PAM_SUCCESS)
 			break;
 		if (asprintf(&data_name, "ssh_key_comment_%d", index) == -1) {
+			pam_ssh_log(LOG_CRIT, "out of memory");
 			ssh_close_authentication_connection(ac);
-			RET_NO_MEM();
+			return PAM_SERVICE_ERR;
 		}
 		retval = pam_get_data(pamh, data_name,
 		    (const void **)&comment);
@@ -328,16 +328,24 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	    *pwent->pw_dir))
 		return PAM_AUTH_ERR;
 
+	retval = openpam_borrow_cred(pamh, pwent);
+	if (retval != PAM_SUCCESS && retval != PAM_PERM_DENIED) {
+		pam_ssh_log(LOG_ERR, "can't drop privileges: %m");
+		return retval;
+	}
+
 	/* pass prompt message to application and receive passphrase */
 
 #if HAVE_OPENPAM
 	if ((retval = pam_get_authtok(pamh, PAM_AUTHTOK, &pass,
-	    NEED_PASSPHRASE)) != PAM_SUCCESS)
+	    NEED_PASSPHRASE)) != PAM_SUCCESS) {
 #else
 	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, &options))
-	    != PAM_SUCCESS)
+	    != PAM_SUCCESS) {
 #endif
+		openpam_restore_cred(pamh);
 		return retval;
+	}
 
 	OpenSSL_add_all_algorithms(); /* required for DSA */
 
@@ -345,11 +353,17 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
            specified keys, we'll do so here so we can cache them in the
            session phase */
 
-	if (asprintf(&dotdir, "%s/%s", pwent->pw_dir, SSH_CLIENT_DIR) == -1)
-		RET_NO_MEM();
+	if (asprintf(&dotdir, "%s/%s", pwent->pw_dir, SSH_CLIENT_DIR) == -1) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		openpam_restore_cred(pamh);
+		return PAM_SERVICE_ERR;
+	}
 	authenticated = 0;
-	if (!(keyfiles = strdup(kfspec)))
-		RET_NO_MEM();
+	if (!(keyfiles = strdup(kfspec))) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		openpam_restore_cred(pamh);
+		return PAM_SERVICE_ERR;
+	}
 	for (file = strtok(keyfiles, SEP_KEYFILES); file;
 	     file = strtok(NULL, SEP_KEYFILES))
 		if (auth_via_key(pamh, file, dotdir, pwent, pass)
@@ -357,21 +371,28 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 			authenticated++;
 	free(dotdir);
 	free(keyfiles);
-	if (!authenticated)
+	if (!authenticated) {
+		openpam_restore_cred(pamh);
 		return PAM_AUTH_ERR;
+	}
 
 	/* copy the passwd entry (in case successive calls are made) and
            save it for the session phase */
 
-	if (!(pwent_keep = malloc(sizeof *pwent)))
-		RET_NO_MEM();
+	if (!(pwent_keep = malloc(sizeof *pwent))) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		openpam_restore_cred(pamh);
+		return PAM_SERVICE_ERR;
+	}
 	memcpy(pwent_keep, pwent, sizeof *pwent_keep);
 	if ((retval = pam_set_data(pamh, "ssh_passwd_entry", pwent_keep,
 	    ssh_cleanup)) != PAM_SUCCESS) {
 		free(pwent_keep);
+		openpam_restore_cred(pamh);
 		return retval;
 	}
 
+	openpam_restore_cred(pamh);
 	return PAM_SUCCESS;
 }
 
@@ -414,8 +435,17 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	/* dump output of ssh-agent in ~/.ssh */
 	if ((retval = pam_get_data(pamh, "ssh_passwd_entry",
-	    (const void **)&pwent)) != PAM_SUCCESS)
+	    (const void **)&pwent)) != PAM_SUCCESS) {
+		openpam_restore_cred(pamh);
 		return retval;
+	}
+
+	retval = openpam_borrow_cred(pamh, pwent);
+	if (retval != PAM_SUCCESS && retval != PAM_PERM_DENIED) {
+		pam_ssh_log(LOG_ERR, "can't drop privileges: %m");
+		openpam_restore_cred(pamh);
+		return retval;
+	}
 
 	/*
 	 * Use reference counts to limit agents to one per user per host.
@@ -434,8 +464,11 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	gethostname(hname, sizeof hname);
 	if (asprintf(&per_agent, "%s/.ssh/agent-%s", pwent->pw_dir, hname)
-	    == -1)
-		RET_NO_MEM();
+	    == -1) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		openpam_restore_cred(pamh);
+		return PAM_SERVICE_ERR;
+	}
 
 	/* save the per-agent filename in case we want to delete it on
            session close */
@@ -443,6 +476,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	if ((retval = pam_set_data(pamh, "ssh_agent_env_agent", per_agent,
 	    ssh_cleanup)) != PAM_SUCCESS) {
 		free(per_agent);
+		openpam_restore_cred(pamh);
 		return retval;
 	}
 
@@ -453,16 +487,15 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	env_write = no_link = start_agent = 0;
 	env_read = NULL;
-	openpam_borrow_cred(pamh, pwent);
 	if ((env_write = open(per_agent, O_CREAT | O_EXCL | O_WRONLY, S_IRUSR))
 	    < 0 && !(env_read = fopen(per_agent, "r")))
 		no_link = 1;
-	openpam_restore_cred(pamh);
 	if (!env_read) {
 		start_agent = 1;
 		if (pipe(child_pipe) < 0) {
 			pam_ssh_log(LOG_ERR, "pipe: %m");
 			close(env_write);
+			openpam_restore_cred(pamh);
 			return PAM_SERVICE_ERR;
 		}
 		switch (child_pid = vfork()) {
@@ -471,6 +504,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			close(child_pipe[0]);
 			close(child_pipe[1]);
 			close(env_write);
+			openpam_restore_cred(pamh);
 			return PAM_SERVICE_ERR;
 			/* NOTREACHED */
 		case 0:		/* child */
@@ -509,11 +543,13 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		}
 		if (close(child_pipe[1]) == -1) {
 			pam_ssh_log(LOG_ERR, "close: %m");
+			openpam_restore_cred(pamh);
 			return PAM_SESSION_ERR;
 		}
 		if (!(env_read = fdopen(child_pipe[0], "r"))) {
 			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
 			close(env_write);
+			openpam_restore_cred(pamh);
 			return PAM_SESSION_ERR;
 		}
 	}
@@ -541,6 +577,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			close(env_write);
 			if (agent_socket)
 				free(agent_socket);
+			openpam_restore_cred(pamh);
 			return retval;
 		}
 
@@ -554,13 +591,15 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_SOCKET_SUFFIX)], ENV_SOCKET_SUFFIX) == 0 &&
 		    !(agent_socket = strdup(env_value))) {
+			pam_ssh_log(LOG_CRIT, "out of memory");
 			fclose(env_read);
 			if (start_agent)
 				waitpid_intr(child_pid, &child_status, 0);
 			close(env_write);
 			if (agent_socket)
 				free(agent_socket);
-			RET_NO_MEM();
+			openpam_restore_cred(pamh);
+			return PAM_SERVICE_ERR;
 		} else if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_PID_SUFFIX)], ENV_PID_SUFFIX) == 0 &&
 		    (!(agent_pid = strdup(env_value)) ||
@@ -572,10 +611,14 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			close(env_write);
 			if (agent_pid)
 				free(agent_pid);
-			else
-				RET_NO_MEM();
+			else {
+				pam_ssh_log(LOG_CRIT, "out of memory");
+				openpam_restore_cred(pamh);
+				return PAM_SERVICE_ERR;
+			}
 			if (agent_socket)
 				free(agent_socket);
+			openpam_restore_cred(pamh);
 			return retval;
 		}
 
@@ -584,6 +627,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	if (fclose(env_read) != 0) {
 		pam_ssh_log(LOG_ERR, "fclose: %m");
+		openpam_restore_cred(pamh);
 		return PAM_SESSION_ERR;
 	}
 
@@ -597,6 +641,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
 			if (agent_socket)
 				free(agent_socket);
+			openpam_restore_cred(pamh);
 			return PAM_SESSION_ERR;
 		}
 
@@ -616,42 +661,56 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 					    WEXITSTATUS(child_status));
 			if (agent_socket)
 				free(agent_socket);
+			openpam_restore_cred(pamh);
 			return PAM_SESSION_ERR;
 		}
 	}
 
-	if (!agent_socket)
+	if (!agent_socket) {
+		openpam_restore_cred(pamh);
 		return PAM_SESSION_ERR;
+	}
 
 	if (start_agent && (retval = add_keys(pamh, agent_socket))
-	    != PAM_SUCCESS)
+	    != PAM_SUCCESS) {
+		openpam_restore_cred(pamh);
 		return retval;
+	}
 	free(agent_socket);
 
 	/* if we couldn't access the per-agent file, don't link a
            per-session filename to it */
 
-	if (no_link)
+	if (no_link) {
+		openpam_restore_cred(pamh);
 		return PAM_SUCCESS;
+	}
 
 	/* the per-session file contains the display name or tty name as
            well as the hostname */
 
 	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)&tty_raw))
-	    != PAM_SUCCESS)
+	    != PAM_SUCCESS) {
+		openpam_restore_cred(pamh);
 		return retval;
+	}
 
 	/* set tty_nodir to the tty with / replaced by _ */
 
-	if (!(tty_nodir = strdup(tty_raw)))
-		RET_NO_MEM();
+	if (!(tty_nodir = strdup(tty_raw))) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		openpam_restore_cred(pamh);
+		return PAM_SERVICE_ERR;
+	}
 	for (cp = tty_nodir; (cp = strchr(cp, '/')); )
 		*cp = '_';
 
 	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir, hname,
 	    tty_nodir) == -1) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
 		free(tty_nodir);
-		RET_NO_MEM();
+		openpam_restore_cred(pamh);
+		return PAM_SERVICE_ERR;
 	}
 	free(tty_nodir);
 
@@ -661,14 +720,14 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	if ((retval = pam_set_data(pamh, "ssh_agent_env_session", per_session,
 	    ssh_cleanup)) != PAM_SUCCESS) {
 		free(per_session);
+		openpam_restore_cred(pamh);
 		return retval;
 	}
 
-	openpam_borrow_cred(pamh, pwent);
 	unlink(per_session);	/* remove cruft */
 	link(per_agent, per_session);
-	openpam_restore_cred(pamh);
 
+	openpam_restore_cred(pamh);
 	return PAM_SUCCESS;
 }
 
@@ -688,12 +747,15 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	    (const void **)&pwent)) != PAM_SUCCESS)
 		return retval;
 
-	if (pam_get_data(pamh, "ssh_agent_env_session",
-	    (const void **)&env_file) == PAM_SUCCESS && env_file) {
-		openpam_borrow_cred(pamh, pwent);
-		unlink(env_file);
-		openpam_restore_cred(pamh);
+	retval = openpam_borrow_cred(pamh, pwent);
+	if (retval != PAM_SUCCESS && retval != PAM_PERM_DENIED) {
+		pam_ssh_log(LOG_ERR, "can't drop privileges: %m");
+		return retval;
 	}
+
+	if (pam_get_data(pamh, "ssh_agent_env_session",
+	    (const void **)&env_file) == PAM_SUCCESS && env_file)
+		unlink(env_file);
 
 	/* Retrieve per-agent filename and check link count.  If it's
            greater than unity, other sessions are still using this
@@ -701,41 +763,39 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 
 	if (pam_get_data(pamh, "ssh_agent_env_agent", (const void **)&env_file)
 	    == PAM_SUCCESS && env_file) {
-		openpam_borrow_cred(pamh, pwent);
 		retval = stat(env_file, &sb);
-		openpam_restore_cred(pamh);
 		if (retval == 0) {
-			if (sb.st_nlink > 1)
+			if (sb.st_nlink > 1) {
+				openpam_restore_cred(pamh);
 				return PAM_SUCCESS;
-			openpam_borrow_cred(pamh, pwent);
+			}
 			unlink(env_file);
-			openpam_restore_cred(pamh);
 		}
 	}
 
 	/* retrieve the agent's process id */
 
 	if ((retval = pam_get_data(pamh, "ssh_agent_pid",
-	    (const void **)&ssh_agent_pid)) != PAM_SUCCESS)
+	    (const void **)&ssh_agent_pid)) != PAM_SUCCESS) {
+		openpam_restore_cred(pamh);
 		return retval;
+	}
 
 	/* Kill the agent.  SSH's ssh-agent does not have a -k option, so
            just call kill(). */
 
 	pid = atoi(ssh_agent_pid);
-	if (pid <= 0)
+	if (pid <= 0) {
+		openpam_restore_cred(pamh);
 		return PAM_SESSION_ERR;
-	if ((retval = openpam_borrow_cred(pamh, pwent)) != PAM_SUCCESS) {
-		pam_ssh_log(LOG_ERR,
-		    "can't borrow credentials to kill agent: %m");
-		return retval;
 	}
 	if (kill(pid, SIGTERM) != 0) {
 		pam_ssh_log(LOG_ERR, "%s: %m", ssh_agent_pid);
+		openpam_restore_cred(pamh);
 		return PAM_SESSION_ERR;
 	}
-	openpam_restore_cred(pamh);
 
+	openpam_restore_cred(pamh);
 	return PAM_SUCCESS;
 }
 
