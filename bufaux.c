@@ -42,6 +42,7 @@
 
 #include <string.h>
 
+#include <config.h>
 #include "bufaux.h"
 #include "getput.h"
 #include "log.h"
@@ -121,7 +122,7 @@ buffer_put_bignum2(Buffer *buffer, BIGNUM *value)
 		/**XXX should be two's-complement */
 		int i, carry;
 		u_char *uc = buf;
-		log("negativ!");
+		logit("negativ!");
 		for (i = bytes-1, carry = 1; i>=0; i--) {
 			uc[i] ^= 0xff;
 			if (carry)
@@ -134,7 +135,7 @@ buffer_put_bignum2(Buffer *buffer, BIGNUM *value)
 }
 
 /*
- * Returns an integer from the buffer (4 bytes, msb first).
+ * Returns integers from the buffer (msb first).
  */
 u_int
 buffer_get_int(Buffer *buffer)
@@ -146,7 +147,7 @@ buffer_get_int(Buffer *buffer)
 }
 
 /*
- * Stores an integer in the buffer in 4 bytes, msb first.
+ * Stores integers in the buffer, msb first.
  */
 void
 buffer_put_int(Buffer *buffer, unsigned int value)
@@ -174,7 +175,7 @@ buffer_get_string(Buffer *buffer, u_int *length_ptr)
 	/* Get the length. */
 	len = buffer_get_int(buffer);
 	if (len > 256 * 1024)
-		fatal("buffer_get_string: bad string length %d", len);
+		fatal("buffer_get_string: bad string length %u", len);
 	/* Allocate space for the string.  Add one byte for a null character. */
 	value = xmalloc(len + 1);
 	/* Get the string. */

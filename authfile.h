@@ -10,8 +10,6 @@
  * called by a name other than "ssh" or "Secure Shell".
  */
 
-/* $OpenBSD: authfile.h,v 1.6 2001/03/26 08:07:08 markus Exp $ */
-
 #ifndef AUTHFILE_H
 #define AUTHFILE_H
 
