@@ -1,4 +1,9 @@
-$Id: NEWS,v 1.6 2003/01/05 14:41:49 akorty Exp $
+$Id: NEWS,v 1.7 2004/02/19 20:49:27 akorty Exp $
+
+Version 1.9
+===========
+
+Updated for newer Autoconf and Automake.  Plus we use Autoheader now.
 
 Version 1.8
 ===========

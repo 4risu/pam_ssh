@@ -1,3 +1,34 @@
+2004-02-19  Andrew J. Korty  <ajk@iu.edu>
+
+	* ltconfig: Deleted this file because -avoid-version is all we
+	need.
+	
+	* atomicio.c, authfd.c, authfile.c, bufaux.c, buffer.c, cipher.c,
+	cipher-3des1.c, cipher-bf1.c, cipher-ctr.c, key.c, log.c,
+	openpam_borrow_cred.c, openpam_restore_cred.c, pam_get_pass.c,
+	pam_ssh.c, pam_std_option.c, vis.c, xmalloc.c: Use autoheader.
+
+	* atomicio.c, atomicio.h, authfd.c, authfd.h, authfile.c,
+	authfile.h, bufaux.c, buffer.c, buffer.h, cipher.c,
+	cipher-3des1.c, cipher-bf1.c, cipher-ctr.c, kex.h, key.c, key.h,
+	log.c, log.h, rijndael.c rijndael.h, vis.c, vis.h, xmalloc.c,
+	xmalloc.h: Updated to OpenSSH 3.7.1p2.
+
+	* Makefile.am: Use -avoid-version flag to suppress version numbers
+	on installed module.  Add more source files from OpenSSH.
+
+	* openpam_restore_cred.c (openpam_restore_cred), pam_ssh.c: Use
+	some voodoo to suppress strict aliasing warnings.
+
+	* acinclude.m4: Square brackets in AC_CHECK_LIB clauses avoid
+	syntax error when running configure.  Use full options to
+	AC_DEFINE to make autoheader happy.
+
+	* configure.ac: Use autoheader.  Update with autoupdate.  Bump
+	version number.  Check for strnvis() and vis.h.
+
+	* bootstrap.sh: Script to bootstrap configure.ac and friends.
+
 Version 1.8 released
 ====================
 
