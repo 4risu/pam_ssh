@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.38 2002/08/11 15:02:44 akorty Exp $
+ * $Id: pam_ssh.c,v 1.39 2002/08/11 16:53:18 akorty Exp $
  */
 
 #include <sys/cdefs.h>
@@ -75,15 +75,9 @@
 # define __unused
 #endif
 
-#if HAVE_OPENPAM
-# define pam_ssh_log openpam_log
-#else
-# define pam_ssh_log syslog
-#endif
-
 #define RET_NO_MEM() \
 	do { \
-		pam_ssh_log(LOG_CRIT, "%s: out of memory", MODULE_NAME); \
+		pam_ssh_log(LOG_CRIT, "out of memory"); \
 		return PAM_SERVICE_ERR; \
 	} while (0)
 
@@ -98,6 +92,20 @@ static struct opttab other_options[] = {
 
 static void key_cleanup(pam_handle_t *, void *, int);
 static void ssh_cleanup(pam_handle_t *, void *, int);
+
+static void
+pam_ssh_log(int priority, const char *fmt, ...)
+{
+	va_list ap;		/* variable argument list */
+	char *tagged;		/* format tagged with module name */
+
+	asprintf(&tagged, "%s: %s", MODULE_NAME, fmt);
+	va_start(ap, fmt);
+	vsyslog(priority, tagged ? tagged : fmt, ap);
+	free(tagged);
+	va_end(ap);
+}
+
 
 /*
  * Generic cleanup function for OpenSSH "Key" type.
@@ -215,7 +223,7 @@ add_keys(pam_handle_t *pamh, char *socket)
 	/* connect to the agent */
 
 	if (!(ac = ssh_get_authentication_connection(socket))) {
-		pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME, socket);
+		pam_ssh_log(LOG_ERR, "%s: %m", socket);
 		return PAM_SESSION_ERR;
 	}
 
@@ -434,8 +442,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		env_read = popen(SSH_AGENT, "r");
 		openpam_restore_cred(pamh);
 		if (!env_read) {
-			pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME,
-			    SSH_AGENT);
+			pam_ssh_log(LOG_ERR, "%s: %m", SSH_AGENT);
 			if (env_write >= 0)
 				close(env_write);
 			return PAM_SESSION_ERR;
@@ -517,25 +524,22 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	if (start_agent) {
 		switch (retval = pclose(env_read)) {
 		case -1:
-			pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME,
-			    SSH_AGENT);
+			pam_ssh_log(LOG_ERR, "%s: %m", SSH_AGENT);
 			if (agent_socket)
 				free(agent_socket);
 			return PAM_SESSION_ERR;
 		case 0:
 			break;
 		case 127:
-			pam_ssh_log(LOG_ERR, "%s: cannot execute %s",
-			    MODULE_NAME, SSH_AGENT);
+			pam_ssh_log(LOG_ERR, "cannot execute %s", SSH_AGENT);
 			if (agent_socket)
 				free(agent_socket);
 			return PAM_SESSION_ERR;
 		default:
-			pam_ssh_log(LOG_ERR, "%s: %s exited %s %d",
-			    MODULE_NAME, SSH_AGENT, WIFSIGNALED(retval) ?
-			    "on signal" : "with status",
-			    WIFSIGNALED(retval) ? WTERMSIG(retval) :
-			    WEXITSTATUS(retval));
+			pam_ssh_log(LOG_ERR, "%s exited %s %d",
+			    SSH_AGENT, WIFSIGNALED(retval) ? "on signal" :
+			    "with status", WIFSIGNALED(retval) ?
+			    WTERMSIG(retval) : WEXITSTATUS(retval));
 			if (agent_socket)
 				free(agent_socket);
 			return PAM_SESSION_ERR;
@@ -633,7 +637,7 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	if (pid <= 0)
 		return PAM_SESSION_ERR;
 	if (kill(pid, SIGTERM) != 0) {
-		pam_ssh_log(LOG_ERR, "%s: %s: %m", MODULE_NAME, ssh_agent_pid);
+		pam_ssh_log(LOG_ERR, "%s: %m", ssh_agent_pid);
 		return PAM_SESSION_ERR;
 	}
 
