@@ -267,7 +267,6 @@ auth_via_key(
 	 */
 	key = key_new(type);
 	(void)setreuid(user->pw_uid, saved_uid);
-debug("loading %s", path);
 	retval = load_private_key(path, pass, key, &comment);
 	free(path);
 	(void)setuid(saved_uid);
@@ -464,7 +463,6 @@ pam_sm_open_session(
 				(void)pclose(pipe);
 				if (env_fp)
 					(void)fclose(env_fp);
-				env_destroy(ssh_env);
 				return PAM_SERVICE_ERR;
 			}
 			env_put(ssh_env, parse);
@@ -475,30 +473,24 @@ pam_sm_open_session(
 	switch (retval = pclose(pipe)) {
 	case -1:
 		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, PATH_SSH_AGENT);
-		env_destroy(ssh_env);
 		return PAM_SESSION_ERR;
 	case 0:
 		break;
 	case 127:
 		syslog(LOG_ERR, "%s: cannot execute %s", MODULE_NAME,
 		    PATH_SSH_AGENT);
-		env_destroy(ssh_env);
 		return PAM_SESSION_ERR;
 	default:
 		syslog(LOG_ERR, "%s: %s exited with status %d",
 		    MODULE_NAME, PATH_SSH_AGENT, WEXITSTATUS(retval));
-		env_destroy(ssh_env);
 		return PAM_SESSION_ERR;
 	}
 	/* connect to the agent */
-	if ((retval = env_commit(ssh_env)) != PAM_SUCCESS) {
-		env_destroy(ssh_env);
+	if ((retval = env_commit(ssh_env)) != PAM_SUCCESS)
 		return retval;
-	}
 	if (!(ac = ssh_get_authentication_connection())) {
 		syslog(LOG_ERR, "%s: could not connect to agent",
 		    MODULE_NAME);
-		env_destroy(ssh_env);
 		return PAM_SESSION_ERR;
 	}
 	/* hand off each private key to the agent */
@@ -507,7 +499,6 @@ pam_sm_open_session(
 		if (!asprintf(&data_name, "ssh_private_key_%d", index)) {
 			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
 			ssh_close_authentication_connection(ac);
-			env_destroy(ssh_env);
 			return PAM_SERVICE_ERR;
 		}
 		retval = pam_get_data(pamh, data_name, (const void **)&key);
@@ -517,7 +508,6 @@ pam_sm_open_session(
 		if (!asprintf(&data_name, "ssh_key_comment_%d", index)) {
 			syslog(LOG_CRIT, "%s: %m", MODULE_NAME);
 			ssh_close_authentication_connection(ac);
-			env_destroy(ssh_env);
 			return PAM_SERVICE_ERR;
 		}
 		retval = pam_get_data(pamh, data_name,
@@ -553,7 +543,6 @@ pam_sm_close_session(
 	env_swap(ssh_env, 1);
 	/* kill the agent */
 	retval = system(PATH_SSH_AGENT " -k");
-	env_destroy(ssh_env);
 	switch (retval) {
 	case -1:
 		syslog(LOG_ERR, "%s: %s -k: %m", MODULE_NAME,
