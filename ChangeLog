@@ -1,3 +1,8 @@
+2002-09-13  Andrew J. Korty  <ajk@iu.edu>
+
+	* Makefile.am, configure.ac, ltconfig: Let libtool install the PAM
+	module.
+
 2002-09-12  Andrew J. Korty  <ajk@iu.edu>
 
 	* Makefile.am, acinclude.m4, openpam_borrow_cred.c,
