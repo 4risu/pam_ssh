@@ -1,3 +1,11 @@
+2002-12-04  Andrew J. Korty  <ajk@iu.edu>
+
+	* pam_ssh.c: Add NAI copyright message, which was always there in
+	the manual page but omitted from this source file.  When the
+	OpenPAM support code was introduced, we credited the FreeBSD
+	project in general.  Specifically, Dag-Erling Smorgrav developed
+	this code with funding from NAI and DARPA.
+
 2002-11-05  Michael Kiernan
 
 	* pam_ssh.c, configure.ac: Use fork() instead of vfork(), which
