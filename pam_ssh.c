@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.37 2002/08/11 15:00:12 akorty Exp $
+ * $Id: pam_ssh.c,v 1.38 2002/08/11 15:02:44 akorty Exp $
  */
 
 #include <sys/cdefs.h>
@@ -274,8 +274,8 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 
 	keyfiles = NULL;
 #if HAVE_OPENPAM
-	if ((kfspec = openpam_get_option(pamh, OPT_KEYFILES)) != NULL) {
-		if ((kfspec = strchr(kfspec, '=')) == NULL) {
+	if ((kfspec = openpam_get_option(pamh, OPT_KEYFILES))) {
+		if (!(kfspec = strchr(kfspec, '='))) {
 			openpam_log(PAM_LOG_ERROR, "invalid keyfile list");
 			return PAM_SERVICE_ERR;
 		}
@@ -492,7 +492,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 			RET_NO_MEM();
 		} else if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_PID_SUFFIX)], ENV_PID_SUFFIX) == 0 &&
-		    ((agent_pid = strdup(env_value)) == NULL ||
+		    (!(agent_pid = strdup(env_value)) ||
 		    (retval = pam_set_data(pamh, "ssh_agent_pid",
 		    agent_pid, ssh_cleanup)) != PAM_SUCCESS)) {
 			if (start_agent)
