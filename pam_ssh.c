@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.66 2002/09/23 13:32:20 akorty Exp $
+ * $Id: pam_ssh.c,v 1.67 2002/09/23 13:56:02 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -74,17 +74,17 @@
 #include "authfd.h"
 #include "authfile.h"
 #include "log.h"
-#if !HAVE_OPENPAM_CRED
+#if !HAVE_DECL_OPENPAM_BORROW_CRED || !HAVE_DECL_OPENPAM_RESTORE_CRED
 # include "openpam_cred.h"
 #endif
 #if !HAVE_PAM_GET_PASS
 # include "pam_get_pass.h"
 #endif
-#if !HAVE_PAM_OPTTAB
-# include "pam_opttab.h"
-#endif
 #if !HAVE_PAM_STD_OPTION && !HAVE_OPENPAM
 # include "pam_option.h"
+#endif
+#if !HAVE_PAM_STRUCT_OPTTAB
+# include "pam_opttab.h"
 #endif
 
 #if !defined(__unused)
@@ -474,12 +474,12 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	char *env_value;		/* envariable value */
 	int env_write;			/* env file descriptor */
 	char hname[MAXHOSTNAMELEN];	/* local hostname */
-	int no_link;			/* link per-agent file? */
+	volatile int no_link;		/* link per-agent file? */
 	char *per_agent;		/* to store env */
 	char *per_session;		/* per-session filename */
 	const struct passwd *pwent;	/* user's passwd entry */
 	int retval;			/* from calls */
-	int start_agent;		/* start agent? */
+	volatile int start_agent;	/* start agent? */
 	const char *tty_raw;		/* raw tty or display name */
 	char *tty_nodir;		/* tty without / chars */
 
