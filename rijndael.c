@@ -26,6 +26,8 @@
 
 #include <sys/types.h>
 
+#include <string.h>
+
 #include "rijndael.h"
 
 #define FULL_UNROLL

@@ -40,6 +40,8 @@
 
 #include <openssl/bn.h>
 
+#include <string.h>
+
 #include "bufaux.h"
 #include "getput.h"
 #include "log.h"
