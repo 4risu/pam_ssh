@@ -30,7 +30,7 @@
 #include <string.h>
 #include <syslog.h>
 
-#include <security/pam_appl.h>
+#include <pam_appl.h>
 #include "pam_mod_misc.h"
 
 /* Everyone has to have these options. It is not an error to
@@ -105,17 +105,8 @@ pam_std_option(struct options *options, struct opttab other_options[],
 			}
 		}
 		if (!found)
-			syslog(LOG_WARNING, "PAM option: %s invalid", argv[j]);
+			syslog(xfLOG_WARNING, "PAM option: %s invalid", argv[j]);
 	}
-}
-
-/* Test if option is set in options */
-int
-pam_test_option(struct options *options, enum opt option, char **arg)
-{
-	if (arg != NULL)
-		*arg = options->opt[option].arg;
-	return options->opt[option].bool;
 }
 
 /* Set option in options, errors to syslog */
