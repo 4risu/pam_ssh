@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.57 2002/08/16 15:24:18 akorty Exp $
+ * $Id: pam_ssh.c,v 1.58 2002/08/16 15:26:05 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -130,7 +130,7 @@ waitpid_intr(pid_t pid, int *status, int options)
 	pid_t retval;
 
 	do {
-		retval = waitpid(retval, status, options);
+		retval = waitpid(pid, status, options);
 	} while (retval == -1 && errno == EINTR);
 	return retval;
 }
