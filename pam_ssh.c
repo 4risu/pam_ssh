@@ -23,9 +23,8 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.34 2002/08/10 21:32:39 akorty Exp $
+ * $Id: pam_ssh.c,v 1.35 2002/08/11 03:56:07 akorty Exp $
  */
-
 
 #include <sys/cdefs.h>
 #include <sys/param.h>
@@ -375,7 +374,9 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	int retval;			/* from calls */
 	uid_t saved_uid;		/* caller's uid */
 	int start_agent;		/* start agent? */
-	const char *tty;		/* tty or display name */
+	const char *tty_raw;		/* raw tty or display name */
+	char *tty_nodir;		/* tty without / chars */
+	char *cp;			/* scratch */
 
 	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV,
 	    0);
@@ -565,14 +566,23 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	/* the per-session file contains the display name or tty name as
            well as the hostname */
 
-	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)&tty))
+	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)&tty_raw))
 	    != PAM_SUCCESS)
 		return retval;
+
+	/* set tty_nodir to the tty with / replaced by _ */
+
+	tty_nodir = strdup(tty_raw);
+	for (cp = tty_nodir; cp = strchr(cp, '/'); )
+		*cp = '_';
+
 	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir,
-	    hname, tty) == -1) {
+	    hname, tty_nodir) == -1) {
+		free(tty_nodir);
 		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		return PAM_SERVICE_ERR;
 	}
+	free(tty_nodir);
 
 	/* save the per-session filename so we can delete it on session
            close */
