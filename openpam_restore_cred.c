@@ -44,6 +44,7 @@
 
 #include <pam_appl.h>
 
+#include <config.h>
 #include "openpam_cred.h"
 
 /*
@@ -58,7 +59,7 @@ openpam_restore_cred(pam_handle_t *pamh)
 	struct pam_saved_cred *scred;
 	int r;
 
-	r = pam_get_data(pamh, PAM_SAVED_CRED, (const void **)&scred);
+	r = pam_get_data(pamh, PAM_SAVED_CRED, (const void **)(void *)&scred);
 	if (r != PAM_SUCCESS)
 		return (r);
 	if (scred == NULL)

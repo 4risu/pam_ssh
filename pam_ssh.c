@@ -31,7 +31,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.76 2002/12/04 16:05:03 akorty Exp $
+ * $Id: pam_ssh.c,v 1.77 2004/02/19 20:37:36 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -40,6 +40,7 @@
 #include <sys/cdefs.h>
 #include <sys/param.h>
 #include <sys/stat.h>
+#include <config.h>
 #if HAVE_SYS_WAIT_H
 # include <sys/wait.h>
 #endif
@@ -295,7 +296,8 @@ add_keys(pam_handle_t *pamh, char *socket)
 			ssh_close_authentication_connection(ac);
 			return PAM_SERVICE_ERR;
 		}
-		retval = pam_get_data(pamh, data_name, (const void **)&key);
+		retval = pam_get_data(pamh, data_name,
+		    (const void **)(void *)&key);
 		free(data_name);
 		if (retval != PAM_SUCCESS)
 			break;
@@ -305,7 +307,7 @@ add_keys(pam_handle_t *pamh, char *socket)
 			return PAM_SERVICE_ERR;
 		}
 		retval = pam_get_data(pamh, data_name,
-		    (const void **)&comment);
+		    (const void **)(void *)&comment);
 		free(data_name);
 		if (retval != PAM_SUCCESS)
 			break;
@@ -492,7 +494,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	/* dump output of ssh-agent in ~/.ssh */
 	if ((retval = pam_get_data(pamh, "ssh_passwd_entry",
-	    (const void **)&pwent)) != PAM_SUCCESS)
+	    (const void **)(void *)&pwent))
+	    != PAM_SUCCESS)
 		return retval;
 
 	retval = openpam_borrow_cred(pamh, pwent);
@@ -760,8 +763,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 	/* the per-session file contains the display name or tty name as
            well as the hostname */
 
-	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)&tty_raw))
-	    != PAM_SUCCESS) {
+	if ((retval = pam_get_item(pamh, PAM_TTY,
+	    (const void **)(void *)&tty_raw)) != PAM_SUCCESS) {
 		openpam_restore_cred(pamh);
 		return retval;
 	}
@@ -815,7 +818,7 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	struct stat sb;			/* to check st_nlink */
 
 	if ((retval = pam_get_data(pamh, "ssh_passwd_entry",
-	    (const void **)&pwent)) != PAM_SUCCESS)
+	    (const void **)(void *)&pwent)) != PAM_SUCCESS)
 		return retval;
 
 	retval = openpam_borrow_cred(pamh, pwent);
@@ -825,14 +828,15 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	}
 
 	if (pam_get_data(pamh, "ssh_agent_env_session",
-	    (const void **)&env_file) == PAM_SUCCESS && env_file)
+	    (const void **)(void *)&env_file) == PAM_SUCCESS && env_file)
 		unlink(env_file);
 
 	/* Retrieve per-agent filename and check link count.  If it's
            greater than unity, other sessions are still using this
            agent. */
 
-	if (pam_get_data(pamh, "ssh_agent_env_agent", (const void **)&env_file)
+	if (pam_get_data(pamh, "ssh_agent_env_agent",
+	    (const void **)(void *)&env_file)
 	    == PAM_SUCCESS && env_file) {
 		retval = stat(env_file, &sb);
 		if (retval == 0) {
@@ -847,7 +851,7 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	/* retrieve the agent's process id */
 
 	if ((retval = pam_get_data(pamh, "ssh_agent_pid",
-	    (const void **)&ssh_agent_pid)) != PAM_SUCCESS) {
+	    (const void **)(void *)&ssh_agent_pid)) != PAM_SUCCESS) {
 		openpam_restore_cred(pamh);
 		return retval;
 	}
