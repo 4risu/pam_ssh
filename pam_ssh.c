@@ -31,7 +31,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.79 2004/02/19 21:01:02 akorty Exp $
+ * $Id: pam_ssh.c,v 1.80 2004/02/20 14:58:40 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -398,15 +398,13 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	/* pass prompt message to application and receive passphrase */
 
 #if HAVE_OPENPAM
-	if ((retval = pam_get_authtok(pamh, PAM_AUTHTOK, &pass,
-	    NEED_PASSPHRASE)) != PAM_SUCCESS) {
+	retval = pam_get_authtok(pamh, PAM_AUTHTOK, &pass, NEED_PASSPHRASE);
 #elif HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
-	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, &options))
-	    != PAM_SUCCESS) {
+	retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, &options);
 #else
-	if ((retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, options))
-	    != PAM_SUCCESS) {
+	retval = pam_get_pass(pamh, &pass, NEED_PASSPHRASE, options);
 #endif
+	if (retval != PAM_SUCCESS) {
 		openpam_restore_cred(pamh);
 		return retval;
 	}
