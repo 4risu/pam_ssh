@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.35 2002/08/11 03:56:07 akorty Exp $
+ * $Id: pam_ssh.c,v 1.36 2002/08/11 14:52:12 akorty Exp $
  */
 
 #include <sys/cdefs.h>
@@ -80,6 +80,12 @@
 #else
 # define pam_ssh_log syslog
 #endif
+
+#define RET_NO_MEM() \
+	do { \
+		pam_ssh_log(LOG_CRIT, "%s: out of memory", MODULE_NAME); \
+		return PAM_SERVICE_ERR; \
+	} while (0)
 
 enum {
 	PAM_OPT_KEYFILES = PAM_OPT_STD_MAX
@@ -139,10 +145,8 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 
 	/* locate the user's private key file */
 
-	if (asprintf(&path, "%s/%s", dir, file) == -1) {
-		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
-		return PAM_SERVICE_ERR;
-	}
+	if (asprintf(&path, "%s/%s", dir, file) == -1)
+		RET_NO_MEM();
 
 	/* Try to decrypt the private key with the passphrase provided.  If
 	   success, the user is authenticated. */
@@ -155,8 +159,8 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 	key = key_load_private(path, pass, &comment);
 	openpam_restore_cred(pamh);
 	free(path);
-	if (!comment)
-		comment = strdup(file);
+	if (!comment && !(comment = strdup(file)))
+		RET_NO_MEM();
 	if (!key) {
 		free(comment);
 		return PAM_AUTH_ERR;
@@ -166,9 +170,8 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
            phase */
 
 	if (asprintf(&data_name, "ssh_private_key_%d", index) == -1) {
-		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		free(comment);
-		return PAM_SERVICE_ERR;
+		RET_NO_MEM();
 	}
 	retval = pam_set_data(pamh, data_name, key, key_cleanup);
 	free(data_name);
@@ -178,9 +181,8 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
 		return retval;
 	}
 	if (asprintf(&data_name, "ssh_key_comment_%d", index) == -1) {
-		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 		free(comment);
-		return PAM_SERVICE_ERR;
+		RET_NO_MEM();
 	}
 	retval = pam_set_data(pamh, data_name, comment, ssh_cleanup);
 	free(data_name);
@@ -222,18 +224,16 @@ add_keys(pam_handle_t *pamh, char *socket)
 	final = 0;
 	for (index = 0; ; index++) {
 		if (asprintf(&data_name, "ssh_private_key_%d", index) == -1) {
-			pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 			ssh_close_authentication_connection(ac);
-			return PAM_SERVICE_ERR;
+			RET_NO_MEM();
 		}
 		retval = pam_get_data(pamh, data_name, (const void **)&key);
 		free(data_name);
 		if (retval != PAM_SUCCESS)
 			break;
 		if (asprintf(&data_name, "ssh_key_comment_%d", index) == -1) {
-			pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 			ssh_close_authentication_connection(ac);
-			return PAM_SERVICE_ERR;
+			RET_NO_MEM();
 		}
 		retval = pam_get_data(pamh, data_name,
 		    (const void **)&comment);
@@ -313,12 +313,11 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
            specified keys, we'll do so here so we can cache them in the
            session phase */
 
-	if (asprintf(&dotdir, "%s/%s", pwent->pw_dir, SSH_CLIENT_DIR) == -1) {
-		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
-		return PAM_SERVICE_ERR;
-	}
+	if (asprintf(&dotdir, "%s/%s", pwent->pw_dir, SSH_CLIENT_DIR) == -1)
+		RET_NO_MEM();
 	authenticated = 0;
-	keyfiles = strdup(kfspec);
+	if (!(keyfiles = strdup(kfspec)))
+		RET_NO_MEM();
 	for (file = strtok(keyfiles, SEP_KEYFILES); file;
 	     file = strtok(NULL, SEP_KEYFILES))
 		if (auth_via_key(pamh, file, dotdir, pwent, pass) ==
@@ -332,10 +331,8 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	/* copy the passwd entry (in case successive calls are made) and
            save it for the session phase */
 
-	if (!(pwent_keep = malloc(sizeof *pwent))) {
-		pam_ssh_log(LOG_CRIT, "%m");
-		return PAM_SERVICE_ERR;
-	}
+	if (!(pwent_keep = malloc(sizeof *pwent)))
+		RET_NO_MEM();
 	(void) memcpy(pwent_keep, pwent, sizeof *pwent_keep);
 	if ((retval = pam_set_data(pamh, "ssh_passwd_entry", pwent_keep,
 	    ssh_cleanup)) != PAM_SUCCESS) {
@@ -403,10 +400,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	(void) gethostname(hname, sizeof hname);
 	if (asprintf(&per_agent, "%s/.ssh/agent-%s", pwent->pw_dir, hname)
-	    == -1) {
-		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
-		return PAM_SERVICE_ERR;
-	}
+	    == -1)
+		RET_NO_MEM();
 
 	/* save the per-agent filename in case we want to delete it on
            session close */
@@ -485,10 +480,10 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
                    the keys as well as the PID so we can kill the agent on
                    session close. */
 
+		agent_pid = NULL;
 		if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_SOCKET_SUFFIX)], ENV_SOCKET_SUFFIX) == 0 &&
 		    !(agent_socket = strdup(env_value))) {
-			pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
 			if (start_agent)
 				(void) pclose(env_read);
 			else
@@ -497,7 +492,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 				(void) close(env_write);
 			if (agent_socket)
 				free(agent_socket);
-			return PAM_SERVICE_ERR;
+			RET_NO_MEM();
 		} else if (strcmp(&env_string[strlen(env_string) -
 		    strlen(ENV_PID_SUFFIX)], ENV_PID_SUFFIX) == 0 &&
 		    ((agent_pid = strdup(env_value)) == NULL ||
@@ -511,6 +506,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 				(void) close(env_write);
 			if (agent_pid)
 				free(agent_pid);
+			else
+				RET_NO_MEM();
 			if (agent_socket)
 				free(agent_socket);
 			return retval;
@@ -572,15 +569,15 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 
 	/* set tty_nodir to the tty with / replaced by _ */
 
-	tty_nodir = strdup(tty_raw);
+	if (!(tty_nodir = strdup(tty_raw)))
+		RET_NO_MEM();
 	for (cp = tty_nodir; cp = strchr(cp, '/'); )
 		*cp = '_';
 
 	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir,
 	    hname, tty_nodir) == -1) {
 		free(tty_nodir);
-		pam_ssh_log(LOG_CRIT, "%s: %m", MODULE_NAME);
-		return PAM_SERVICE_ERR;
+		RET_NO_MEM();
 	}
 	free(tty_nodir);
 
