@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.28 2002/04/09 00:45:20 akorty Exp $
+ * $Id: pam_ssh.c,v 1.29 2002/04/09 00:47:02 akorty Exp $
  */
 
 
@@ -602,7 +602,7 @@ pam_sm_close_session(pam_handle_t *pamh, int flags, int argc,
            just call kill(). */
 
 	pid = atoi(ssh_agent_pid);
-	if (ssh_agent_pid <= 0)
+	if (pid <= 0)
 		return PAM_SESSION_ERR;
 	if (kill(pid, SIGTERM) != 0) {
 		syslog(LOG_ERR, "%s: %s: %m", MODULE_NAME, ssh_agent_pid);
