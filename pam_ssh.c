@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.70 2002/09/23 16:19:36 akorty Exp $
+ * $Id: pam_ssh.c,v 1.71 2002/09/23 16:31:39 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -361,6 +361,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 
 		for (p = other_options; p->name != NULL; p++)
 			if (strcmp(*argv, p->name) == 0 &&
+			    p->value == PAM_OPT_KEYFILES &&
 			    !(kfspec = opt_arg(*argv))) {
 				pam_ssh_log(LOG_ERR, "invalid keyfile list");
 				return PAM_SERVICE_ERR;
