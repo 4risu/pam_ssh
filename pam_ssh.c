@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.50 2002/08/14 20:08:04 akorty Exp $
+ * $Id: pam_ssh.c,v 1.51 2002/08/14 20:09:01 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
@@ -470,6 +470,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags __unused,
 		start_agent = 1;
 		if (pipe(child_pipe) < 0) {
 			pam_ssh_log(LOG_ERR, "pipe: %m");
+			close(env_write);
 			return PAM_SERVICE_ERR;
 		}
 		switch (child_pid = vfork()) {
