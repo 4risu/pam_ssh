@@ -1,4 +1,4 @@
-# $Id: Makefile.am,v 1.1 2002/04/07 18:50:05 akorty Exp $
+# $Id: Makefile.am,v 1.2 2002/04/08 02:58:22 akorty Exp $
 
 lib_LTLIBRARIES		= libpam_ssh.la
 libpam_ssh_la_LIBADD	= @LTLIBOBJS@
@@ -13,6 +13,6 @@ libtool: $(LIBTOOL_DEPS)
 install-libLTLIBRARIES: $(lib_LTLIBRARIES)
 	@$(NORMAL_INSTALL)
 	$(mkinstalldirs) $(DESTDIR)$(securitydir)
-	$(INSTALL_DATA) -c .libs/libpam_ssh.so \
+	$(INSTALL_DATA) .libs/libpam_ssh.so \
 	    $(DESTDIR)$(securitydir)/pam_ssh.so
 
