@@ -23,7 +23,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.42 2002/08/11 20:39:20 akorty Exp $
+ * $Id: pam_ssh.c,v 1.43 2002/08/11 22:21:15 akorty Exp $
  */
 
 #include <sys/cdefs.h>
@@ -72,7 +72,9 @@
 #include "authfd.h"
 #include "authfile.h"
 #include "log.h"
-#include "openpam_cred.h"
+#if !HAVE_OPENPAM_CRED
+# include "openpam_cred.h"
+#endif
 #include "pam_ssh.h"
 
 #if !defined(__unused)
