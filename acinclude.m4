@@ -1,12 +1,13 @@
 dnl
-dnl $Id: acinclude.m4,v 1.3 2002/08/09 15:32:06 akorty Exp $
+dnl $Id: acinclude.m4,v 1.4 2002/09/06 15:59:29 akorty Exp $
 dnl
 dnl --with-pamdir (based on macro from pam_krb5 1.0.3)
 dnl
 AC_DEFUN(AC_CHECK_PAM, 
 [
     AC_ARG_WITH(pamdir,
-    [ --with-pamdir=dir		Where to put pam module [LIBDIR/security]],
+    AC_HELP_STRING([--with-pamdir=dir],
+    [Where to put pam module [[LIBDIR/security]]]),
     [
         case "$withval" in
         yes|no)
