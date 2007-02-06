@@ -39,6 +39,7 @@
 #include <string.h>
 
 #include <openssl/evp.h>
+#include <openssl/md5.h>
 
 #include <config.h>
 #include "cipher.h"
