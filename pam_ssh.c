@@ -1,5 +1,5 @@
 /*-
- * Copyright (c) 1999, 2000, 2001, 2002, 2004, 2006 Andrew J. Korty
+ * Copyright (c) 1999-2002, 2004, 2007 Andrew J. Korty
  * All rights reserved.
  *
  * Copyright (c) 2001, 2002 Networks Associates Technology, Inc.
@@ -31,7 +31,7 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  *
- * $Id: pam_ssh.c,v 1.82 2007/02/06 18:01:33 akorty Exp $
+ * $Id: pam_ssh.c,v 1.83 2007/02/06 18:10:46 akorty Exp $
  */
 
 /* to get the asprintf() prototype from the glibc headers */
