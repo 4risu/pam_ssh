@@ -1,5 +1,5 @@
 Name: pam_ssh
-Version: 1.91
+Version: 1.92
 Release: 0.fdr.1
 Epoch: 0
 Summary: A Pluggable Authentication Module (PAM) for use with SSH.
