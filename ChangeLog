@@ -1,3 +1,16 @@
+Version 1.92 released
+=====================
+
+2007-02-06  Andrew J. Korty  <ajk@iu.edu>
+
+	* pam_ssh.c (key_load_private_maybe): New wrapper for
+	key_load_private() that checks whether the private key's
+	passphrase is blank.  If so and if allow_blank_passphrase is set,
+	this function returns NULL.  This approach is necessary because
+	key_load_private() will load a key with a blank passphrase
+	regardless of the passphrase entered.  Thanks to Rob Henderson for
+	the report.
+
 Version 1.91 released
 =====================
 

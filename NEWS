@@ -1,9 +1,16 @@
-$Id: NEWS,v 1.9 2004/04/12 14:21:38 akorty Exp $
+$Id: NEWS,v 1.10 2007/02/06 18:12:08 akorty Exp $
+
+Version 1.92
+============
+
+SECURITY FIX: The allow_blank_passphrase option was defeatable simply
+by entering a random but non-blank passphrase.  Thanks to Rob
+Henderson for the report.
 
 Version 1.91
 ============
 
-Dont't allow blank passphrases by default.  Add option
+Don't allow blank passphrases by default.  Add option
 allow_blank_passphrase to re-enable them.  Thanks to red0x for the
 suggestion.
 
