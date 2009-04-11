@@ -1,4 +1,12 @@
-$Id: NEWS,v 1.11 2008/05/12 18:57:12 rosenauer Exp $
+$Id: NEWS,v 1.12 2009/04/11 19:43:44 rosenauer Exp $
+
+Version 1.97
+============
+
+SECURITY FIX: pam_ssh used a certain prompt if a user found to exist 
+to ask for the SSH passphrase explicitely depending on whether the
+username was valid or invalid, which made it easier for remote
+attackers to enumerate usernames. (CVE-2009-1273)
 
 
 **********************************************************************

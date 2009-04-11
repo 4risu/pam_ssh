@@ -1,3 +1,13 @@
+Version 1.97 released
+=====================
+2009-04-11  Wolfgang Rosenauer
+
+	* pam_get_pass.c: CVE-2009-1273
+	  pam_ssh used a certain prompt if a user found to exist to ask
+	  for the SSH passphrase explicitely depending on whether the
+	  username was valid or invalid, which made it easier for remote 
+	  attackers to enumerate usernames.
+
 **********************************************************************
 * The pam_ssh maintained on Novell's DeveloperNet got merged back    *
 * to SourceForge with Version 1.96 and syncs both up to the same     *
