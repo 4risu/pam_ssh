@@ -23,7 +23,6 @@ dnl LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 dnl OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 dnl SUCH DAMAGE.
 dnl
-dnl $Id: configure.ac,v 1.12 2009/04/11 19:43:44 rosenauer Exp $
 
 dnl Process this file with autoconf to produce a configure script.
 
