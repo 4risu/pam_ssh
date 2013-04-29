@@ -27,12 +27,12 @@ dnl $Id: configure.ac,v 1.12 2009/04/11 19:43:44 rosenauer Exp $
 
 dnl Process this file with autoconf to produce a configure script.
 
-AC_INIT([pam_ssh],[1.97],[ajk@ajk.name])
+AC_INIT([pam_ssh],[1.98],[ajk@ajk.name])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_SRCDIR([pam_ssh.c])
 AC_CANONICAL_TARGET([])
 AM_DISABLE_STATIC
-AM_INIT_AUTOMAKE(pam_ssh, 1.97)
+AM_INIT_AUTOMAKE(pam_ssh, 1.98)
 AM_PROG_LIBTOOL
 AC_SUBST(LIBTOOL_DEPS)
 

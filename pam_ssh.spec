@@ -4,7 +4,7 @@ Name:           pam_ssh
 BuildRequires:  pam-devel
 License:        BSD
 Group:          Productivity/Networking/SSH
-Version:        1.97
+Version:        1.98
 Release:        1
 Summary:        A Pluggable Authentication Module (PAM) for use with SSH.
 URL:            http://sourceforge.net/projects/pam-ssh/

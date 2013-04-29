@@ -1,9 +1,28 @@
-$Id: NEWS,v 1.12 2009/04/11 19:43:44 rosenauer Exp $
+Version 1.98
+============
+
+Fixed some possible crashes and minor issues:
+
+* Under some conditions, there is a double-free bug
+  in pam_ssh. The data of the "ssh_agent_env_agent"
+  pam_handle_t's item may have been free'd without being
+  nullified, which trigger a bug on the cleanup phase.
+  (ticket #13 double-free bug with pam_ssh-1.97)
+* Before executing ssh-agent, pam_ssh restores root
+  privileges with openpam_restore_cred, then uses only setuid
+  to adjust privileges. Thus ssh-agent runs with gid 0.
+  (ticket #12 pam_ssh doesn't set gid/groups before executing ssh-agent)
+* Clear signal mask before executing ssh-agent as
+  pam_ssh code can be called from kdm with blocked TERM signal
+  which would be inherited by ssh-agent
+* fixed crash caused by EOF password
+  (ticket 14 pam_ssh segfaults on abort with empty password)
+
 
 Version 1.97
 ============
 
-SECURITY FIX: pam_ssh used a certain prompt if a user found to exist 
+SECURITY FIX: pam_ssh used a certain prompt if a user found to exist
 to ask for the SSH passphrase explicitely depending on whether the
 username was valid or invalid, which made it easier for remote
 attackers to enumerate usernames. (CVE-2009-1273)

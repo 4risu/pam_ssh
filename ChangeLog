@@ -1,3 +1,5 @@
+Version 1.98 released
+=====================
 2013-04-29  Wolfgang Rosenauer
 
 	* pam_ssh.c: Under some conditions, there is a double-free bug
