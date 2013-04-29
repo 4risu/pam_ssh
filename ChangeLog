@@ -11,6 +11,11 @@
 	  to adjust privileges. Thus ssh-agent runs with gid 0.
 	  (ticket #12 pam_ssh doesn't set gid/groups before executing ssh-agent)
 
+	* pam_ssh.c: Clear signal mask before executing ssh-agent as
+	  pam_ssh code can be called from kdm with blocked TERM signal
+	  which would be inherited by ssh-agent
+
+
 Version 1.97 released
 =====================
 2009-04-11  Wolfgang Rosenauer
