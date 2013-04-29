@@ -15,6 +15,9 @@
 	  pam_ssh code can be called from kdm with blocked TERM signal
 	  which would be inherited by ssh-agent
 
+	* pam_get_pass.c: fixed crash caused by EOF password
+	  (ticket 14 pam_ssh segfaults on abort with empty password)
+
 
 Version 1.97 released
 =====================

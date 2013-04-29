@@ -63,6 +63,8 @@ pam_conv_pass(pam_handle_t *pamh, const char *prompt, struct options *options)
 	retval = conv->conv(1, msgs, &resp, conv->appdata_ptr);
 	if (retval != PAM_SUCCESS)
 		return retval;
+        if (resp[0].resp == NULL)
+                return PAM_AUTHTOK_RECOVERY_ERR;
 	retval = pam_set_item(pamh, PAM_AUTHTOK, resp[0].resp);
 	if (retval != PAM_SUCCESS)
 		return retval;
