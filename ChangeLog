@@ -6,6 +6,11 @@
 	  nullified, which trigger a bug on the cleanup phase.
 	  (ticket #13 double-free bug with pam_ssh-1.97)
 
+	* pam_ssh.c: Before executing ssh-agent, pam_ssh restores root
+	  privileges with openpam_restore_cred, then uses only setuid
+	  to adjust privileges. Thus ssh-agent runs with gid 0.
+	  (ticket #12 pam_ssh doesn't set gid/groups before executing ssh-agent)
+
 Version 1.97 released
 =====================
 2009-04-11  Wolfgang Rosenauer
