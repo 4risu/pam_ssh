@@ -43,6 +43,7 @@
 #include <sys/cdefs.h>
 #include <sys/param.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <config.h>
 #if HAVE_SYS_WAIT_H
 # include <sys/wait.h>
@@ -67,6 +68,7 @@
 #include <sysexits.h>
 #include <unistd.h>
 #include <time.h>
+#include <grp.h>
 
 #define PAM_SM_AUTH
 #define PAM_SM_SESSION
@@ -626,7 +628,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
             pam_ssh_log(LOG_DEBUG, "per_agent file already exists");
             /* invalidate the status files if the reboot time was later
              * than the file creation time */
-            if (retval = stat(per_agent, &stat_buf)) {
+            if ((retval = stat(per_agent, &stat_buf))) {
                 pam_ssh_log(LOG_ERR, "stat() failed on %s", per_agent);
                 pam_set_data(pamh, "ssh_agent_env_agent", NULL, NULL);
                 fclose(env_read);
