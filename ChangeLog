@@ -1,3 +1,11 @@
+2013-04-29  Wolfgang Rosenauer
+
+	* pam_ssh.c: Under some conditions, there is a double-free bug
+	  in pam_ssh. The data of the "ssh_agent_env_agent"
+	  pam_handle_t's item may have been free'd without being
+	  nullified, which trigger a bug on the cleanup phase.
+	  (ticket #13 double-free bug with pam_ssh-1.97)
+
 Version 1.97 released
 =====================
 2009-04-11  Wolfgang Rosenauer
