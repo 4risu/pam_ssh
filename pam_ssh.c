@@ -632,6 +632,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
                 pam_ssh_log(LOG_ERR, "stat() failed on %s", per_agent);
                 pam_set_data(pamh, "ssh_agent_env_agent", NULL, NULL);
                 fclose(env_read);
+                openpam_restore_cred(pamh);
                 return retval;
             }
             file_ctime = stat_buf.st_mtime;
@@ -875,6 +876,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
          * with the per-session file */
         if (!tty_raw) {
                 pam_ssh_log(LOG_DEBUG, "session has no tty");
+                openpam_restore_cred(pamh);
                 return PAM_SUCCESS;
         }
 

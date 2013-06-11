@@ -1,3 +1,10 @@
+2013-06-11  Wolfgang Rosenauer
+
+        * pam_ssh.c: fix credential restore if there is no TTY or the
+	  agent file cannot be stat()ted.
+	  Patch by James Carter.
+	  (https://bugzilla.novell.com/show_bug.cgi?id=823484)
+
 Version 1.98 released
 =====================
 2013-04-29  Wolfgang Rosenauer
