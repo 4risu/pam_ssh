@@ -162,30 +162,6 @@ waitpid_intr(pid_t pid, int *status, int options)
 	return retval;
 }
 
-/* uptime function */
-static time_t
-uptime(void)
-{
-   FILE *fp;
-   double upsecs;
-
-   fp = fopen ("/proc/uptime", "r");
-   if (fp != NULL)
-   {
-       char buffer[BUFSIZ];
-       char *b = fgets(buffer, BUFSIZ, fp);
-       fclose (fp);
-       if (b == buffer)
-       {
-           char *end;
-           upsecs = strtod(buffer, &end);
-           if (end != buffer)
-               return upsecs;
-       }
-   }
-   return -1;
-}
-
 /*
  * Generic cleanup function for OpenSSH "Key" type.
  */
@@ -314,22 +290,14 @@ auth_via_key(pam_handle_t *pamh, const char *file, const char *dir,
  */
 
 static int
-add_keys(pam_handle_t *pamh, char *socket)
+add_keys(pam_handle_t *pamh, AuthenticationConnection *ac)
 {
-	AuthenticationConnection *ac;	/* connection to ssh-agent */
 	char *comment;			/* private key comment */
 	char *data_name;		/* PAM state */
 	int final;			/* final return value */
 	int index;			/* for saved keys */
 	Key *key;			/* user's private key */
 	int retval;			/* from calls */
-
-	/* connect to the agent */
-
-	if (!(ac = ssh_get_authentication_connection(socket))) {
-		pam_ssh_log(LOG_ERR, "%s: %m", socket);
-		return PAM_SESSION_ERR;
-	}
 
 	/* hand off each private key to the agent */
 
@@ -359,9 +327,175 @@ add_keys(pam_handle_t *pamh, char *socket)
 		if (!final)
 			final = retval;
 	}
-	ssh_close_authentication_connection(ac);
 
 	return final ? PAM_SUCCESS : PAM_SESSION_ERR;
+}
+
+static int
+start_ssh_agent(pam_handle_t *pamh, uid_t uid, gid_t gid, const char * name, FILE **env_read)
+{
+	pid_t child_pid;		/* child process that spawns agent */
+	int child_pipe[2];		/* pipe to child process */
+	int child_status;		/* child process status */
+	sigset_t sigmask;		/* blocked signal mask */
+	char *arg[3], *env[1];		/* to pass to execve() */
+
+	if (pipe(child_pipe) < 0) {
+		pam_ssh_log(LOG_ERR, "pipe: %m");
+		return PAM_SERVICE_ERR;
+	}
+	switch (child_pid = fork()) {
+	case -1:	/* error */
+		pam_ssh_log(LOG_ERR, "fork: %m");
+		close(child_pipe[0]);
+		close(child_pipe[1]);
+		return PAM_SERVICE_ERR;
+		/* NOTREACHED */
+	case 0:		/* child */
+
+		/* Permanently drop privileges using setuid(),
+			 setguid(), and initgroups()
+			 before executing ssh-agent so that root
+			 privileges can't possibly be regained (some
+			 ssh-agents insist that euid == ruid
+			 anyway).  System V won't let us use
+			 setuid() unless euid == 0, so we
+			 temporarily regain root privileges first
+			 with openpam_restore_cred() (which calls
+			 seteuid()). */
+
+		switch (openpam_restore_cred(pamh)) {
+		case PAM_SYSTEM_ERR:
+			pam_ssh_log(LOG_ERR, "can't restore privileges: %m");
+			_exit(EX_OSERR);
+			/* NOTREACHED */
+		case PAM_SUCCESS:
+			if ((initgroups(name, gid) == -1) || (setgid(gid) == -1) || (setuid(uid) == -1)) {
+				pam_ssh_log(LOG_ERR, "can't drop privileges: %m", uid);
+				_exit(EX_NOPERM);
+			}
+			break;
+		}
+
+		if (close(child_pipe[0]) == -1) {
+			pam_ssh_log(LOG_ERR, "close: %m");
+			_exit(EX_OSERR);
+		}
+		if (child_pipe[1] != STDOUT_FILENO) {
+			if (dup2(child_pipe[1], STDOUT_FILENO) == -1) {
+				pam_ssh_log(LOG_ERR, "dup: %m");
+				_exit(EX_OSERR);
+			}
+			if (close(child_pipe[1]) == -1) {
+				pam_ssh_log(LOG_ERR, "close: %m");
+				_exit(EX_OSERR);
+			}
+		}
+
+		sigemptyset(&sigmask);
+		sigprocmask(SIG_SETMASK, &sigmask, NULL);
+
+		arg[0] = "ssh-agent";
+		arg[1] = "-s";
+		arg[2] = NULL;
+		env[0] = NULL;
+
+		pam_ssh_log(LOG_DEBUG, "start ssh-agent");
+		execve(PATH_SSH_AGENT, arg, env);
+		pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
+		_exit(127);
+		/* NOTREACHED */
+	}
+	if (close(child_pipe[1]) == -1) {
+		pam_ssh_log(LOG_ERR, "close: %m");
+		return PAM_SESSION_ERR;
+	}
+	if (!(*env_read = fdopen(child_pipe[0], "r"))) {
+		pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
+		return PAM_SESSION_ERR;
+	}
+
+	child_status = 0;
+	if (waitpid_intr(child_pid, &child_status, 0) == -1 &&
+			errno != ECHILD) {
+		pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
+		return PAM_SESSION_ERR;
+	}
+
+	if (child_status != 0) {
+		if (WIFSIGNALED(child_status))
+			pam_ssh_log(LOG_ERR, "%s exited on signal %d", PATH_SSH_AGENT, WTERMSIG(child_status));
+		else
+			if (WEXITSTATUS(child_status) == 127)
+				pam_ssh_log(LOG_ERR, "cannot execute %s", PATH_SSH_AGENT);
+			else
+				pam_ssh_log(LOG_ERR, "%s exited with status %d", PATH_SSH_AGENT, WEXITSTATUS(child_status));
+		return PAM_SESSION_ERR;
+	}
+
+	return PAM_SUCCESS;
+}
+
+static int
+read_write_agent_env(pam_handle_t *pamh,
+                     FILE *env_read,
+                     int env_write,
+                     char **agent_socket)
+{
+	char *agent_pid;		/* copy of agent PID */
+	char *env_end;			/* end of env */
+	char env_string[BUFSIZ];	/* environment string */
+	char *env_value;		/* envariable value */
+	int retval;			/* from calls */
+
+	while (fgets(env_string, sizeof env_string, env_read)) {
+
+		/* parse environment definitions */
+
+		if (env_write >= 0)
+			write(env_write, env_string, strlen(env_string));
+		if (!(env_value = strchr(env_string, '=')) ||
+		    !(env_end = strchr(env_value, ';')))
+			continue;
+		*env_end = '\0';
+
+		/* pass to the application */
+
+		if ((retval = pam_putenv(pamh, env_string)) != PAM_SUCCESS)
+			return retval;
+
+		*env_value++ = '\0';
+
+		/* save the agent socket so we can connect to it and add
+		   the keys as well as the PID so we can kill the agent on
+		   session close. */
+
+		agent_pid = NULL;
+		if (strcmp(&env_string[strlen(env_string) -
+		    strlen(ENV_SOCKET_SUFFIX)], ENV_SOCKET_SUFFIX) == 0 &&
+		    !(*agent_socket = strdup(env_value))) {
+			pam_ssh_log(LOG_CRIT, "out of memory");
+			return PAM_SERVICE_ERR;
+		} else if (strcmp(&env_string[strlen(env_string) -
+		    strlen(ENV_PID_SUFFIX)], ENV_PID_SUFFIX) == 0 &&
+		    (!(agent_pid = strdup(env_value)) ||
+		    (retval = pam_set_data(pamh, "ssh_agent_pid",
+		    agent_pid, ssh_cleanup)) != PAM_SUCCESS)) {
+			if (agent_pid)
+				free(agent_pid);
+			else {
+				pam_ssh_log(LOG_CRIT, "out of memory");
+				return PAM_SERVICE_ERR;
+			}
+			if (*agent_socket) {
+				free(*agent_socket); *agent_socket = NULL;
+			}
+			return retval;
+		}
+
+	}
+
+	return PAM_SUCCESS;
 }
 
 
@@ -531,19 +665,13 @@ PAM_EXTERN int
 pam_sm_open_session(pam_handle_t *pamh, int flags,
     int argc, const char **argv)
 {
-	char *agent_pid;		/* copy of agent PID */
+	AuthenticationConnection *ac;	/* connection to ssh-agent */
 	char *agent_socket;		/* agent socket */
-	char *arg[3], *env[1];		/* to pass to execve() */
-	pid_t child_pid;		/* child process that spawns agent */
-	int child_pipe[2];		/* pipe to child process */
-	int child_status;		/* child process status */
 	char *cp;			/* scratch */
-	char *env_end;			/* end of env */
 	FILE *env_read;			/* env data source */
-	char env_string[BUFSIZ];	/* environment string */
-	char *env_value;		/* envariable value */
 	int env_write;			/* env file descriptor */
 	char hname[MAXHOSTNAMELEN];	/* local hostname */
+	int no_link;      /* link per-agent file? */
 	char *per_agent;		/* to store env */
 	char *per_session;		/* per-session filename */
 	const struct passwd *pwent;	/* user's passwd entry */
@@ -551,36 +679,31 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	int start_agent;		/* start agent? */
 	const char *tty_raw;		/* raw tty or display name */
 	char *tty_nodir;		/* tty without / chars */
-        const char *user;               /* username */
-        struct options options;         /* PAM options */
-        struct stat stat_buf;           /* stat structure */
-        time_t file_ctime;              /* creation time of per-agent file */
-        time_t time_now;                /* current time */
-        time_t time_up;                 /* uptime */
-        sigset_t sigmask;               /* blocked signal mask */
+	int attempt;      /* No. of attempt to contact agent */
+	const char *user;               /* username */
+	struct options options;         /* PAM options */
 
-        memset(&options, 0, sizeof options);
-        pam_std_option(&options, other_options, argc, argv);
-        log_debug = pam_test_option(&options, PAM_OPT_DEBUG, NULL);
-        pam_ssh_log(LOG_DEBUG, "open session");
-                                        
-        if ((retval = pam_get_user(pamh, &user, NULL)) != PAM_SUCCESS) {
-            pam_ssh_log(LOG_ERR, "can't get username (ret=%d)", retval);
-            return retval;
-        }
-        if (!(user && (pwent = getpwnam(user)) && pwent->pw_dir &&
-            *pwent->pw_dir)) { 
-            pam_ssh_log(LOG_ERR, "can't get homedirectory");
-            return PAM_AUTH_ERR;
-        }
+	memset(&options, 0, sizeof options);
+	pam_std_option(&options, other_options, argc, argv);
+	log_debug = pam_test_option(&options, PAM_OPT_DEBUG, NULL);
+	pam_ssh_log(LOG_DEBUG, "open session");
 
-        retval = openpam_borrow_cred(pamh, pwent);
-        if (retval != PAM_SUCCESS && retval != PAM_PERM_DENIED) {
-            pam_ssh_log(LOG_ERR, "can't drop privileges: %m");
-            return retval;
-        }
+	if ((retval = pam_get_user(pamh, &user, NULL)) != PAM_SUCCESS) {
+		pam_ssh_log(LOG_ERR, "can't get username (ret=%d)", retval);
+		return retval;
+	}
 
-        
+	if (!(user && (pwent = getpwnam(user)) && pwent->pw_dir && *pwent->pw_dir)) {
+		pam_ssh_log(LOG_ERR, "can't get home directory");
+		return PAM_AUTH_ERR;
+	}
+
+	retval = openpam_borrow_cred(pamh, pwent);
+	if (retval != PAM_SUCCESS && retval != PAM_PERM_DENIED) {
+		pam_ssh_log(LOG_ERR, "can't drop privileges: %m");
+		return retval;
+	}
+
 	/*
 	 * Use reference counts to limit agents to one per user per host.
 	 *
@@ -597,8 +720,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	/* the per-agent file contains just the hostname */
 
 	gethostname(hname, sizeof hname);
-	if (asprintf(&per_agent, "%s/.ssh/agent-%s", pwent->pw_dir, hname)
-	    == -1) {
+	if ((asprintf(&per_agent, "%s/.ssh/agent-%s", pwent->pw_dir, hname)) == -1) {
 		pam_ssh_log(LOG_CRIT, "out of memory");
 		openpam_restore_cred(pamh);
 		return PAM_SERVICE_ERR;
@@ -607,8 +729,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	/* save the per-agent filename in case we want to delete it on
            session close */
 
-	if ((retval = pam_set_data(pamh, "ssh_agent_env_agent", per_agent,
-	    ssh_cleanup)) != PAM_SUCCESS) {
+	if ((retval = pam_set_data(pamh, "ssh_agent_env_agent", per_agent, ssh_cleanup)) != PAM_SUCCESS) {
             pam_ssh_log(LOG_ERR, "can't save per-agent filename to PAM env");
             free(per_agent);
 	    openpam_restore_cred(pamh);
@@ -620,255 +741,73 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
            per-session filename later.  Start the agent if we can't open
 	   the file for reading. */
 
-	env_write = -1;
-        child_pid = 0;
-	env_read = NULL;
-        start_agent = 1;
+       for ( attempt = 0; attempt < 2; ++attempt ) {
+               env_write = no_link = start_agent = 0;
+               env_read = NULL;
+               if ((env_write = open(per_agent, O_CREAT | O_EXCL | O_WRONLY, S_IRUSR)) < 0
+                               && !(env_read = fopen(per_agent, "r")))
+                       no_link = 1;
+               if (!env_read) {
+                       start_agent = 1;
+                       if ((retval = start_ssh_agent(pamh, pwent->pw_uid, pwent->pw_gid, pwent->pw_name, &env_read)) != PAM_SUCCESS) {
+			     close(env_write);
+			     openpam_restore_cred(pamh);
+			     return retval;
+                       }
+               }
+               agent_socket = NULL;
+               retval = read_write_agent_env(pamh, env_read, env_write, &agent_socket);
+               close(env_write);
+               if (retval != PAM_SUCCESS) {
+			if (agent_socket)
+				free(agent_socket);
+			fclose(env_read);
+			openpam_restore_cred(pamh);
+			return retval;
+		}
 
-        if ((env_read = fopen(per_agent, "r"))) {
-            pam_ssh_log(LOG_DEBUG, "per_agent file already exists");
-            /* invalidate the status files if the reboot time was later
-             * than the file creation time */
-            if ((retval = stat(per_agent, &stat_buf))) {
-                pam_ssh_log(LOG_ERR, "stat() failed on %s", per_agent);
-                pam_set_data(pamh, "ssh_agent_env_agent", NULL, NULL);
-                fclose(env_read);
-                openpam_restore_cred(pamh);
-                return retval;
-            }
-            file_ctime = stat_buf.st_mtime;
+               if (fclose(env_read) != 0) {
+                        pam_ssh_log(LOG_ERR, "fclose: %m");
+			if (agent_socket)
+				free(agent_socket);
+			openpam_restore_cred(pamh);
+			return PAM_SESSION_ERR;
+		}
 
-            time_now = time(NULL);
-            if((time_up = uptime()) > 0) {
-                if (file_ctime > (time_now - time_up)) {
-                    // session is still running - do nothing
-                    start_agent = 0;
-                } else
-                    fclose(env_read);
-            }
-        }
-        
-	if (start_agent) {
-                if ((env_write = open(per_agent, O_CREAT | O_WRONLY, S_IRUSR | S_IWUSR)) < 0) {
-                        pam_ssh_log(LOG_ERR, "can't write to %s", per_agent);
-                        pam_set_data(pamh, "ssh_agent_env_agent", NULL, NULL);
-                        openpam_restore_cred(pamh);
-                        return PAM_SERVICE_ERR;
+                if (!agent_socket) {
+			openpam_restore_cred(pamh);
+			return PAM_SESSION_ERR;
+		}
+
+                ac = ssh_get_authentication_connection_authsocket(agent_socket);
+                if (ac) {
+                        free(agent_socket);
+                        break;
                 }
-		if (pipe(child_pipe) < 0) {
-			pam_ssh_log(LOG_ERR, "pipe: %m");
-			close(env_write);
-			openpam_restore_cred(pamh);
-			return PAM_SERVICE_ERR;
-		}
-		switch (child_pid = fork()) {
-		case -1:	/* error */
-			pam_ssh_log(LOG_ERR, "fork: %m");
-			close(child_pipe[0]);
-			close(child_pipe[1]);
-			close(env_write);
-			openpam_restore_cred(pamh);
-			return PAM_SERVICE_ERR;
-			/* NOTREACHED */
-		case 0:		/* child */
-
-			/* Permanently drop privileges using setuid()
-			   before executing ssh-agent so that root
-			   privileges can't possibly be regained (some
-			   ssh-agents insist that euid == ruid
-			   anyway).  System V won't let us use
-			   setuid() unless euid == 0, so we
-			   temporarily regain root privileges first
-			   with openpam_restore_cred() (which calls
-			   seteuid()). */
-
-			switch (openpam_restore_cred(pamh)) {
-			case PAM_SYSTEM_ERR:
-				pam_ssh_log(LOG_ERR,
-				    "can't restore privileges: %m");
-				_exit(EX_OSERR);
-				/* NOTREACHED */
-			case PAM_SUCCESS:
-                                if (initgroups(pwent->pw_name, pwent->pw_gid) == -1 ||
-                                    setgid(pwent->pw_gid) == -1 || setuid(pwent->pw_uid) == -1) {
-					pam_ssh_log(LOG_ERR,
-					    "can't drop privileges: %m",
-					    pwent->pw_uid);
-					_exit(EX_NOPERM);
-				}
-				break;
-			}
-
-			if (close(child_pipe[0]) == -1) {
-				pam_ssh_log(LOG_ERR, "close: %m");
-				_exit(EX_OSERR);
-			}
-			if (child_pipe[1] != STDOUT_FILENO) {
-				if (dup2(child_pipe[1], STDOUT_FILENO) == -1) {
-					pam_ssh_log(LOG_ERR, "dup: %m");
-					_exit(EX_OSERR);
-				}
-				if (close(child_pipe[1]) == -1) {
-					pam_ssh_log(LOG_ERR, "close: %m");
-					_exit(EX_OSERR);
-				}
-			}
-
-                        sigemptyset(&sigmask);
-                        sigprocmask(SIG_SETMASK, &sigmask, NULL);
-
-			arg[0] = "ssh-agent";
-			arg[1] = "-s";
-			arg[2] = NULL;
-			env[0] = NULL;
-                        pam_ssh_log(LOG_DEBUG, "exec %s", PATH_SSH_AGENT);
-			execve(PATH_SSH_AGENT, arg, env);
-			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
-			_exit(127);
-			/* NOTREACHED */
-		}
-		if (close(child_pipe[1]) == -1) {
-			pam_ssh_log(LOG_ERR, "close: %m");
-			openpam_restore_cred(pamh);
-			return PAM_SESSION_ERR;
-		}
-		if (!(env_read = fdopen(child_pipe[0], "r"))) {
-			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
-			close(env_write);
-			openpam_restore_cred(pamh);
-			return PAM_SESSION_ERR;
-		}
+                pam_ssh_log(LOG_ERR, "%s: %m", agent_socket);
+                free(agent_socket);
+                if (start_agent)
+                        break;
+                unlink(per_agent);
 	}
 
-	/* save environment for application with pam_putenv() */
-
-	agent_socket = NULL;
-	while (fgets(env_string, sizeof env_string, env_read)) {
-
-		/* parse environment definitions */
-
-		if (env_write >= 0)
-			write(env_write, env_string, strlen(env_string));
-		if (!(env_value = strchr(env_string, '=')) ||
-		    !(env_end = strchr(env_value, ';')))
-			continue;
-		*env_end = '\0';
-
-		/* pass to the application */
-
-		if ((retval = pam_putenv(pamh, env_string)) != PAM_SUCCESS) {
-			fclose(env_read);
-			if (start_agent)
-				waitpid_intr(child_pid, &child_status, 0);
-			close(env_write);
-			if (agent_socket)
-				free(agent_socket);
-			openpam_restore_cred(pamh);
-			return retval;
-		}
-
-		*env_value++ = '\0';
-
-		/* save the agent socket so we can connect to it and add
-                   the keys as well as the PID so we can kill the agent on
-                   session close. */
-
-		agent_pid = NULL;
-		if (strcmp(&env_string[strlen(env_string) -
-		    strlen(ENV_SOCKET_SUFFIX)], ENV_SOCKET_SUFFIX) == 0 &&
-		    !(agent_socket = strdup(env_value))) {
-			pam_ssh_log(LOG_CRIT, "out of memory");
-			fclose(env_read);
-			if (start_agent)
-				waitpid_intr(child_pid, &child_status, 0);
-			close(env_write);
-			if (agent_socket)
-				free(agent_socket);
-			openpam_restore_cred(pamh);
-			return PAM_SERVICE_ERR;
-		} else if (strcmp(&env_string[strlen(env_string) -
-		    strlen(ENV_PID_SUFFIX)], ENV_PID_SUFFIX) == 0 &&
-		    (!(agent_pid = strdup(env_value)) ||
-		    (retval = pam_set_data(pamh, "ssh_agent_pid",
-		    agent_pid, ssh_cleanup)) != PAM_SUCCESS)) {
-			fclose(env_read);
-			if (start_agent)
-				waitpid_intr(child_pid, &child_status, 0);
-			close(env_write);
-			if (agent_pid)
-				free(agent_pid);
-			else {
-				pam_ssh_log(LOG_CRIT, "out of memory");
-				openpam_restore_cred(pamh);
-				return PAM_SERVICE_ERR;
-			}
-			if (agent_socket)
-				free(agent_socket);
-			openpam_restore_cred(pamh);
-			return retval;
-		}
-
-	}
-	close(env_write);
-
-	if (fclose(env_read) != 0) {
-		pam_ssh_log(LOG_ERR, "fclose: %m");
-		openpam_restore_cred(pamh);
+	if (!ac)
 		return PAM_SESSION_ERR;
-	}
 
-	if (start_agent) {
+	if (start_agent)
+                retval = add_keys(pamh, ac);
 
-		/* Ignore ECHILD in case a SIGCHLD handler is installed. */
+        ssh_close_authentication_connection(ac);
 
-		child_status = 0;
-		if (waitpid_intr(child_pid, &child_status, 0) == -1 &&
-		    errno != ECHILD) {
-			pam_ssh_log(LOG_ERR, "%s: %m", PATH_SSH_AGENT);
-			if (agent_socket)
-				free(agent_socket);
-			openpam_restore_cred(pamh);
-			return PAM_SESSION_ERR;
-		}
-
-		if (child_status != 0) {
-			if (WIFSIGNALED(child_status))
-				pam_ssh_log(LOG_ERR, "%s exited on signal %d",
-				    PATH_SSH_AGENT, WTERMSIG(child_status));
-			else
-				if (WEXITSTATUS(retval) == 127)
-					pam_ssh_log(LOG_ERR,
-					    "cannot execute %s",
-					    PATH_SSH_AGENT);
-				else
-					pam_ssh_log(LOG_ERR,
-					    "%s exited with status %d",
-					    PATH_SSH_AGENT,
-					    WEXITSTATUS(child_status));
-			if (agent_socket)
-				free(agent_socket);
-			openpam_restore_cred(pamh);
-			return PAM_SESSION_ERR;
-		}
-	}
-
-	if (!agent_socket) {
-		openpam_restore_cred(pamh);
-		return PAM_SESSION_ERR;
-	}
-
-	if (start_agent && (retval = add_keys(pamh, agent_socket))
-	    != PAM_SUCCESS) {
+        if (start_agent && retval != PAM_SUCCESS) {
 		openpam_restore_cred(pamh);
 		return retval;
 	}
-	free(agent_socket);
 
 	/* the per-session file contains the display name or tty name as
            well as the hostname */
 
-	if ((retval = pam_get_item(pamh, PAM_TTY,
-	    (const void **)(void *)&tty_raw)) != PAM_SUCCESS) {
+	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)(void *)&tty_raw)) != PAM_SUCCESS) {
 		openpam_restore_cred(pamh);
 		return retval;
 	}
@@ -891,8 +830,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	for (cp = tty_nodir; (cp = strchr(cp, '/')); )
 		*cp = '_';
 
-	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir, hname,
-	    tty_nodir) == -1) {
+	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir, hname, tty_nodir) == -1) {
 		pam_ssh_log(LOG_CRIT, "out of memory");
 		free(tty_nodir);
 		openpam_restore_cred(pamh);
@@ -900,11 +838,9 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	}
 	free(tty_nodir);
 
-	/* save the per-session filename so we can delete it on session
-           close */
+	/* save the per-session filename so we can delete it on session close */
 
-	if ((retval = pam_set_data(pamh, "ssh_agent_env_session", per_session,
-	    ssh_cleanup)) != PAM_SUCCESS) {
+	if ((retval = pam_set_data(pamh, "ssh_agent_env_session", per_session, ssh_cleanup)) != PAM_SUCCESS) {
 		free(per_session);
 		openpam_restore_cred(pamh);
 		return retval;
@@ -928,13 +864,19 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	const char *ssh_agent_pid;	/* ssh-agent pid string */
 	const struct passwd *pwent;	/* user's passwd entry */
 	struct stat sb;			/* to check st_nlink */
-        const char *user;               /* username */
+	const char *user;               /* username */
 
-        if ((retval = pam_get_user(pamh, &user, NULL)) != PAM_SUCCESS)
+	pam_ssh_log(LOG_DEBUG, "close session");
+
+	if ((retval = pam_get_user(pamh, &user, NULL)) != PAM_SUCCESS) {
+		pam_ssh_log(LOG_ERR, "can't get username (ret=%d)", retval);
 		return retval;
-        if (!(user && (pwent = getpwnam(user)) && pwent->pw_dir &&
-            *pwent->pw_dir))
-                return PAM_AUTH_ERR;
+	}
+
+	if (!(user && (pwent = getpwnam(user)) && pwent->pw_dir && *pwent->pw_dir)) {
+		pam_ssh_log(LOG_ERR, "can't get home directory");
+		return PAM_AUTH_ERR;
+	}
 
 	retval = openpam_borrow_cred(pamh, pwent);
 	if (retval != PAM_SUCCESS && retval != PAM_PERM_DENIED) {
@@ -973,6 +915,8 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 
 	/* Kill the agent.  SSH's ssh-agent does not have a -k option, so
            just call kill(). */
+
+	pam_ssh_log(LOG_DEBUG, "kill ssh-agent (%s)", ssh_agent_pid);
 
 	pid = atoi(ssh_agent_pid);
 	if (pid <= 0) {
