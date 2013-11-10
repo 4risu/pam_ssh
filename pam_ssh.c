@@ -338,7 +338,7 @@ start_ssh_agent(pam_handle_t *pamh, uid_t uid, gid_t gid, const char * name, FIL
 	int child_pipe[2];		/* pipe to child process */
 	int child_status;		/* child process status */
 	sigset_t sigmask;		/* blocked signal mask */
-	char *arg[3], *env[1];		/* to pass to execve() */
+	char *arg[2], *env[1];		/* to pass to execve() */
 
 	if (pipe(child_pipe) < 0) {
 		pam_ssh_log(LOG_ERR, "pipe: %m");
@@ -396,8 +396,7 @@ start_ssh_agent(pam_handle_t *pamh, uid_t uid, gid_t gid, const char * name, FIL
 		sigprocmask(SIG_SETMASK, &sigmask, NULL);
 
 		arg[0] = "ssh-agent";
-		arg[1] = "-s";
-		arg[2] = NULL;
+		arg[1] = NULL;
 		env[0] = NULL;
 
 		pam_ssh_log(LOG_DEBUG, "start ssh-agent");
