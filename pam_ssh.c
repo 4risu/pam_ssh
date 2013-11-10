@@ -524,7 +524,7 @@ unlock_standard_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
 		pam_ssh_log(LOG_DEBUG, "No preceding password.");
 		return;
 	}
-	pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.",dotdir);
+	pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.", dotdir);
 	for (i = 0; files[i]; ++i) {
 		pam_ssh_log(LOG_DEBUG/*2*/, "SSH key candidate '%s'.", files[i]);
 		/* Locate the user's private key file. */
@@ -553,7 +553,7 @@ unlock_at_least_one_key(pam_handle_t *pamh, const char *pass, const char *dotdir
 		pam_ssh_log(LOG_DEBUG, "No preceding password.");
 		return PAM_AUTH_ERR;
 	}
-	pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.",dotdir);
+	pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.", dotdir);
 	/* Any key will authenticate us, but if we can decrypt all of the
 	   specified keys, we will do so here so we can cache them in the
 	   session phase. */
@@ -724,8 +724,8 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 		/* Fail if there are no SSH login keys. */
 		if (0 == n) {
 			CLEANUP_AND_RETURN(PAM_AUTH_ERR);
-			}
-		retval = unlock_at_least_one_key(pamh,pass,logindir,namelist,n,allow_blank_passphrase);
+		}
+		retval = unlock_at_least_one_key(pamh, pass, logindir, namelist, n, allow_blank_passphrase);
 		CLEANUP_AND_RETURN(retval);
 	}
 
@@ -739,14 +739,14 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 		if (0 == n) {
 			CLEANUP_AND_RETURN(PAM_AUTH_ERR);
 		}
-		retval = unlock_at_least_one_key(pamh,pass,logindir,namelist,n,allow_blank_passphrase);
+		retval = unlock_at_least_one_key(pamh, pass, logindir, namelist, n, allow_blank_passphrase);
 		if (PAM_SUCCESS == retval) {
 			CLEANUP_AND_RETURN(PAM_SUCCESS);
 		}
 	}
 
 	/* Either no option was given, or try_first_password was given but could not
-		 use the previous password, so we need to get a specific SSH key passphrase. */
+ 	   use the previous password, so we need to get a specific SSH key passphrase. */
 	pam_ssh_log(LOG_DEBUG, "Asking for SSH key passphrase.");
 	retval = pam_conv_pass(pamh, NEED_PASSPHRASE, &options);
 	if (retval != PAM_SUCCESS) {
@@ -759,9 +759,9 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 		CLEANUP_AND_RETURN(retval);
 	}
 	/* Unlock any of the standard SSH keys with the password. */
-	unlock_standard_keys(pamh,pass,dotdir,allow_blank_passphrase);
+	unlock_standard_keys(pamh, pass, dotdir, allow_blank_passphrase);
 	/* Unlock login keys with the password. */
-	retval = unlock_at_least_one_key(pamh,pass,logindir,namelist,n,allow_blank_passphrase);
+	retval = unlock_at_least_one_key(pamh, pass, logindir, namelist, n, allow_blank_passphrase);
 	CLEANUP_AND_RETURN(retval);
 }
 

@@ -9,6 +9,7 @@ General improvements and bugfixes
 * support try_first_password PAM option
 * still ask for passphrase even if user does not exist
 * support login-keys.d directory
+  (keyfiles option has been removed)
 * when there is no controlling tty now use the PID to
   create the session file
 * return PAM_SESSION_ERR from within the session part
