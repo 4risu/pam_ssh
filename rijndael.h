@@ -1,3 +1,5 @@
+/*	$OpenBSD: rijndael.h,v 1.12 2001/12/19 07:18:56 deraadt Exp $ */
+
 /**
  * rijndael-alg-fst.h
  *

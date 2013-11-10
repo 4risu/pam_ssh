@@ -27,13 +27,18 @@
 lib_LTLIBRARIES			= pam_ssh.la
 pam_ssh_la_LDFLAGS		= -avoid-version -module
 pam_ssh_la_LIBADD		= @LTLIBOBJS@
-pam_ssh_la_SOURCES		= atomicio.c atomicio.h authfd.c authfd.h   \
-				  authfile.c authfile.h bufaux.c bufaux.h   \
-				  buffer.c buffer.h cipher.c cipher.h	    \
-				  cipher-3des1.c cipher-bf1.c cipher-ctr.c  \
-				  getput.h kex.h key.c key.h log.c log.h    \
-				  pam_ssh.c rijndael.c rijndael.h xmalloc.c \
-				  pam_ssh_log.c xmalloc.h
+pam_ssh_la_SOURCES = \
+	misc.c misc.h \
+	atomicio.c atomicio.h authfd.c authfd.h \
+	rsa.c rsa.h \
+	authfile.c authfile.h \
+	bufec.c bufbn.c bufaux.c buffer.c buffer.h \
+	cipher.c cipher.h	    \
+	acss.c cipher-acss.c acss.h \
+	cipher-3des1.c cipher-bf1.c cipher-ctr.c  \
+	getput.h kex.h key.c key.h cleanup.c fatal.c log.c log.h    \
+	pam_ssh.c rijndael.c rijndael.h xmalloc.c \
+	pam_ssh_log.c xmalloc.h
 libdir				= @PAMDIR@
 man_MANS			= pam_ssh.8
 AM_CFLAGS			= -Wall

@@ -1,3 +1,5 @@
+/* $OpenBSD: authfd.h,v 1.37 2009/08/27 17:44:52 djm Exp $ */
+
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -13,8 +15,6 @@
 
 #ifndef AUTHFD_H
 #define AUTHFD_H
-
-#include "buffer.h"
 
 /* Messages for the authentication agent connection. */
 #define SSH_AGENTC_REQUEST_RSA_IDENTITIES	1
@@ -66,11 +66,29 @@ typedef struct {
 	int	howmany;
 }	AuthenticationConnection;
 
-int	ssh_get_authentication_socket(const char *);
+////int	ssh_agent_present(void);
+int	ssh_get_authentication_socket(void);
 void	ssh_close_authentication_socket(int);
 
-AuthenticationConnection *ssh_get_authentication_connection(const char *);
+AuthenticationConnection *ssh_get_authentication_connection(void);
 void	ssh_close_authentication_connection(AuthenticationConnection *);
-int	ssh_add_identity(AuthenticationConnection *, Key *, const char *);
+////int	 ssh_get_num_identities(AuthenticationConnection *, int);
+////Key	*ssh_get_first_identity(AuthenticationConnection *, char **, int);
+////Key	*ssh_get_next_identity(AuthenticationConnection *, char **, int);
+int	 ssh_add_identity_constrained(AuthenticationConnection *, Key *,
+    const char *, u_int, u_int);
+////int	 ssh_remove_identity(AuthenticationConnection *, Key *);
+////int	 ssh_remove_all_identities(AuthenticationConnection *, int);
+////int	 ssh_lock_agent(AuthenticationConnection *, int, const char *);
+////int	 ssh_update_card(AuthenticationConnection *, int, const char *,
+////    const char *, u_int, u_int);
+
+////int
+////ssh_decrypt_challenge(AuthenticationConnection *, Key *, BIGNUM *, u_char[16],
+////    u_int, u_char[16]);
+
+////int
+////ssh_agent_sign(AuthenticationConnection *, Key *, u_char **, u_int *, u_char *,
+////    u_int);
 
 #endif				/* AUTHFD_H */
