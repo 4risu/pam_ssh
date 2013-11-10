@@ -1,3 +1,20 @@
+Version 2.0
+===========
+
+General improvements and bugfixes
+
+* added support for ECDSA keys
+* ssh-agent is now spawned in a different improved way
+* ssh-agent is not started anymore for users without keys
+* support try_first_password PAM option
+* still ask for passphrase even if user does not exist
+* support login-keys.d directory
+* when there is no controlling tty now use the PID to
+  create the session file
+* return PAM_SESSION_ERR from within the session part
+  instead of PAM_AUTH_ERR
+
+
 Version 1.98
 ============
 

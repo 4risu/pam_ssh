@@ -1,3 +1,46 @@
+Version 2.0 released
+====================
+2013-11-10  Wolfgang Rosenauer
+
+        imported Debian patches
+	* update openssh embedded code
+	  The upstream source embeds code from OpenSSH,
+	  this embedded code is updated against OpenSSH-6.0p1
+	  code; then ECDSA keys can be supported.
+	  Basically files containing the used code are
+	  brought in from the OpenSSH-6.0p1 and then
+	  the unused code is commented out by hand.
+	  Ideally the involved code may be invoked through
+	  a share library, but unfortunately such a library
+	  does not exist.
+
+	* pam_ssh.c: fix missing syslog include
+
+	* pam_ssh.c: safe spawn of the ssh-agent
+
+	* pam_ssh.c: inexistent configuration directory handling
+	  Short cut the session phase if no configuration directory exists:
+	  it is meant to prevent meangningless ssh-agent launches for users
+	  that obviously never use ssh.
+
+	* pam_ssh.c: let ssh-agent to determine the appropriate shell style
+
+	* pam_get_pass.c, pam_get_pass.h, pam_ssh.c:
+	  try_first_password implementation and specific login keys
+	  Implement the intended semantics of try_first_password as described in
+	  in the manual page (and PAM).
+	  Ask for SSH passphrase even if user does not exist.
+	  Look for SSH keys in  $HOME/.ssh/login-keys.d/, given that SSH keys
+	  with .disabled or .frozen as suffix are ignored.
+
+	* pam_ssh.c: handle session with no controlling tty
+	  Let the PAM session handle situations where there is no controlling tty
+	  by using the PID to construct the sessoin file name.
+
+	* pam_ssh.c: fix faulty return in pam_sm_{open,close}_session()
+	  Returns PAM_SESSION_ERR instead of PAM_AUTH_ERR in pam_sm_{open,close}_session()
+
+
 2013-06-11  Wolfgang Rosenauer
 
         * pam_ssh.c: fix credential restore if there is no TTY or the
