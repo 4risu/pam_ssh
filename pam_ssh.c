@@ -816,7 +816,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 
 	if (!(user && (pwent = getpwnam(user)) && pwent->pw_dir && *pwent->pw_dir)) {
 		pam_ssh_log(LOG_ERR, "can't get home directory");
-		return PAM_AUTH_ERR;
+		return PAM_SESSION_ERR;
 	}
 
 	retval = openpam_borrow_cred(pamh, pwent);
@@ -1028,7 +1028,7 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 
 	if (!(user && (pwent = getpwnam(user)) && pwent->pw_dir && *pwent->pw_dir)) {
 		pam_ssh_log(LOG_ERR, "can't get home directory");
-		return PAM_AUTH_ERR;
+		return PAM_SESSION_ERR;
 	}
 
 	retval = openpam_borrow_cred(pamh, pwent);
