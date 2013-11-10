@@ -155,7 +155,7 @@ log_level_name(LogLevel level)
 /* Error messages that should be logged. */
 
 void
-error(const char *fmt,...)
+unambigous_log_error(const char *fmt,...)
 {
 	va_list args;
 
