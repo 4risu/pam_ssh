@@ -354,7 +354,7 @@ add_keys(pam_handle_t *pamh, char *socket)
 		free(data_name);
 		if (retval != PAM_SUCCESS)
 			break;
-		retval = ssh_add_identity(ac, key, comment);
+		retval = ssh_add_identity_constrained(ac, key, comment, 0, 0);
 		if (!final)
 			final = retval;
 	}
