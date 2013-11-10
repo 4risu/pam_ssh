@@ -26,7 +26,7 @@ dnl $Id: acinclude.m4,v 1.12 2004/02/20 14:58:07 akorty Exp $
 dnl
 dnl --with-pam-libdir (based on macro from pam_krb5 1.0.3)
 dnl
-AC_DEFUN(AC_CHECK_PAM, 
+AC_DEFUN([AC_CHECK_PAM], 
 [
     AC_ARG_WITH(pam-dir,
     AC_HELP_STRING(--with-pam-dir=dir,
