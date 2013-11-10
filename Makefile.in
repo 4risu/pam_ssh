@@ -126,10 +126,11 @@ am__uninstall_files_from_dir = { \
 am__installdirs = "$(DESTDIR)$(libdir)" "$(DESTDIR)$(man8dir)"
 LTLIBRARIES = $(lib_LTLIBRARIES)
 pam_ssh_la_DEPENDENCIES = @LTLIBOBJS@
-am_pam_ssh_la_OBJECTS = atomicio.lo authfd.lo authfile.lo bufaux.lo \
-	buffer.lo cipher.lo cipher-3des1.lo cipher-bf1.lo \
-	cipher-ctr.lo key.lo log.lo pam_ssh.lo rijndael.lo xmalloc.lo \
-	pam_ssh_log.lo
+am_pam_ssh_la_OBJECTS = misc.lo atomicio.lo authfd.lo rsa.lo \
+	authfile.lo bufec.lo bufbn.lo bufaux.lo buffer.lo cipher.lo \
+	acss.lo cipher-acss.lo cipher-3des1.lo cipher-bf1.lo \
+	cipher-ctr.lo key.lo cleanup.lo fatal.lo log.lo pam_ssh.lo \
+	rijndael.lo xmalloc.lo pam_ssh_log.lo
 pam_ssh_la_OBJECTS = $(am_pam_ssh_la_OBJECTS)
 pam_ssh_la_LINK = $(LIBTOOL) --tag=CC $(AM_LIBTOOLFLAGS) \
 	$(LIBTOOLFLAGS) --mode=link $(CCLD) $(AM_CFLAGS) $(CFLAGS) \
@@ -188,6 +189,7 @@ AWK = @AWK@
 CC = @CC@
 CCDEPMODE = @CCDEPMODE@
 CFLAGS = @CFLAGS@
+COMMENT_OUT_ECC = @COMMENT_OUT_ECC@
 CPP = @CPP@
 CPPFLAGS = @CPPFLAGS@
 CYGPATH_W = @CYGPATH_W@
@@ -241,6 +243,7 @@ SED = @SED@
 SET_MAKE = @SET_MAKE@
 SHELL = @SHELL@
 STRIP = @STRIP@
+TEST_SSH_ECC = @TEST_SSH_ECC@
 VERSION = @VERSION@
 abs_builddir = @abs_builddir@
 abs_srcdir = @abs_srcdir@
@@ -301,13 +304,18 @@ top_srcdir = @top_srcdir@
 lib_LTLIBRARIES = pam_ssh.la
 pam_ssh_la_LDFLAGS = -avoid-version -module
 pam_ssh_la_LIBADD = @LTLIBOBJS@
-pam_ssh_la_SOURCES = atomicio.c atomicio.h authfd.c authfd.h   \
-				  authfile.c authfile.h bufaux.c bufaux.h   \
-				  buffer.c buffer.h cipher.c cipher.h	    \
-				  cipher-3des1.c cipher-bf1.c cipher-ctr.c  \
-				  getput.h kex.h key.c key.h log.c log.h    \
-				  pam_ssh.c rijndael.c rijndael.h xmalloc.c \
-				  pam_ssh_log.c xmalloc.h
+pam_ssh_la_SOURCES = \
+	misc.c misc.h \
+	atomicio.c atomicio.h authfd.c authfd.h \
+	rsa.c rsa.h \
+	authfile.c authfile.h \
+	bufec.c bufbn.c bufaux.c buffer.c buffer.h \
+	cipher.c cipher.h	    \
+	acss.c cipher-acss.c acss.h \
+	cipher-3des1.c cipher-bf1.c cipher-ctr.c  \
+	getput.h kex.h key.c key.h cleanup.c fatal.c log.c log.h    \
+	pam_ssh.c rijndael.c rijndael.h xmalloc.c \
+	pam_ssh_log.c xmalloc.h
 
 man_MANS = pam_ssh.8
 AM_CFLAGS = -Wall
@@ -421,20 +429,28 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@$(DEPDIR)/pam_std_option.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@$(DEPDIR)/strlcpy.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@$(DEPDIR)/strnvis.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/acss.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/atomicio.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/authfd.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/authfile.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/bufaux.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/bufbn.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/bufec.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/buffer.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher-3des1.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher-acss.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher-bf1.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher-ctr.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cleanup.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/fatal.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/key.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/log.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/misc.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pam_ssh.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pam_ssh_log.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/rijndael.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/rsa.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xmalloc.Plo@am__quote@
 
 .c.o:
