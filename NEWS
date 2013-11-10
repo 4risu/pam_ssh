@@ -8,8 +8,12 @@ General improvements and bugfixes
 * ssh-agent is not started anymore for users without keys
 * support try_first_password PAM option
 * still ask for passphrase even if user does not exist
-* support login-keys.d directory
-  (keyfiles option has been removed)
+* expect keys used for login in ~/.ssh/login-keys.d directory
+  (see README; this behaviour will cause old setups to fail
+  since the default keys are not used anymore for auth)
+* "keyfiles" option has been removed and all found keys
+  which can be opened using the provided passphrase will be
+  added to the agent
 * when there is no controlling tty now use the PID to
   create the session file
 * return PAM_SESSION_ERR from within the session part
