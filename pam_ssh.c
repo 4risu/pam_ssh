@@ -672,6 +672,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	int env_write;			/* env file descriptor */
 	char hname[MAXHOSTNAMELEN];	/* local hostname */
 	int no_link;      /* link per-agent file? */
+	char *dotdir;		/* .ssh dir name */
 	char *per_agent;		/* to store env */
 	char *per_session;		/* per-session filename */
 	const struct passwd *pwent;	/* user's passwd entry */
@@ -717,11 +718,26 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	 * delete the file and kill the agent.
 	 */
 
+	/* handle the per-user configuration directory and check its existence */
+
+	if (asprintf(&dotdir, "%s/%s", pwent->pw_dir, SSH_CLIENT_DIR) == -1) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		openpam_restore_cred(pamh);
+		return PAM_SERVICE_ERR;
+	}
+	if ((access(dotdir,F_OK)) == -1) {
+		pam_ssh_log(LOG_DEBUG, "inexistent configuration directory");
+		free(dotdir);
+		openpam_restore_cred(pamh);
+		return PAM_SUCCESS;
+	}
+
 	/* the per-agent file contains just the hostname */
 
 	gethostname(hname, sizeof hname);
-	if ((asprintf(&per_agent, "%s/.ssh/agent-%s", pwent->pw_dir, hname)) == -1) {
+	if ((asprintf(&per_agent, "%s/agent-%s", dotdir, hname)) == -1) {
 		pam_ssh_log(LOG_CRIT, "out of memory");
+		free(dotdir);
 		openpam_restore_cred(pamh);
 		return PAM_SERVICE_ERR;
 	}
@@ -732,6 +748,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	if ((retval = pam_set_data(pamh, "ssh_agent_env_agent", per_agent, ssh_cleanup)) != PAM_SUCCESS) {
             pam_ssh_log(LOG_ERR, "can't save per-agent filename to PAM env");
             free(per_agent);
+            free(dotdir);
 	    openpam_restore_cred(pamh);
 	    return retval;
 	}
@@ -751,6 +768,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
                        start_agent = 1;
                        if ((retval = start_ssh_agent(pamh, pwent->pw_uid, pwent->pw_gid, pwent->pw_name, &env_read)) != PAM_SUCCESS) {
 			     close(env_write);
+                             free(dotdir);
 			     openpam_restore_cred(pamh);
 			     return retval;
                        }
@@ -762,6 +780,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 			if (agent_socket)
 				free(agent_socket);
 			fclose(env_read);
+			free(dotdir);
 			openpam_restore_cred(pamh);
 			return retval;
 		}
@@ -770,11 +789,13 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
                         pam_ssh_log(LOG_ERR, "fclose: %m");
 			if (agent_socket)
 				free(agent_socket);
+                        free(dotdir);
 			openpam_restore_cred(pamh);
 			return PAM_SESSION_ERR;
 		}
 
                 if (!agent_socket) {
+                        free(dotdir);
 			openpam_restore_cred(pamh);
 			return PAM_SESSION_ERR;
 		}
@@ -791,8 +812,10 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
                 unlink(per_agent);
 	}
 
-	if (!ac)
+	if (!ac) {
+		free(dotdir);
 		return PAM_SESSION_ERR;
+	}
 
 	if (start_agent)
                 retval = add_keys(pamh, ac);
@@ -800,6 +823,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
         ssh_close_authentication_connection(ac);
 
         if (start_agent && retval != PAM_SUCCESS) {
+                free(dotdir);
 		openpam_restore_cred(pamh);
 		return retval;
 	}
@@ -808,6 +832,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
            well as the hostname */
 
 	if ((retval = pam_get_item(pamh, PAM_TTY, (const void **)(void *)&tty_raw)) != PAM_SUCCESS) {
+		free(dotdir);
 		openpam_restore_cred(pamh);
 		return retval;
 	}
@@ -816,6 +841,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
          * with the per-session file */
         if (!tty_raw) {
                 pam_ssh_log(LOG_DEBUG, "session has no tty");
+                free(dotdir);
                 openpam_restore_cred(pamh);
                 return PAM_SUCCESS;
         }
@@ -824,19 +850,22 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 
 	if (!(tty_nodir = strdup(tty_raw))) {
 		pam_ssh_log(LOG_CRIT, "out of memory");
+		free(dotdir);
 		openpam_restore_cred(pamh);
 		return PAM_SERVICE_ERR;
 	}
 	for (cp = tty_nodir; (cp = strchr(cp, '/')); )
 		*cp = '_';
 
-	if (asprintf(&per_session, "%s/.ssh/agent-%s-%s", pwent->pw_dir, hname, tty_nodir) == -1) {
+	if (asprintf(&per_session, "%s/agent-%s-%s", dotdir, hname, tty_nodir) == -1) {
 		pam_ssh_log(LOG_CRIT, "out of memory");
 		free(tty_nodir);
+		free(dotdir);
 		openpam_restore_cred(pamh);
 		return PAM_SERVICE_ERR;
 	}
 	free(tty_nodir);
+	free(dotdir);
 
 	/* save the per-session filename so we can delete it on session close */
 
