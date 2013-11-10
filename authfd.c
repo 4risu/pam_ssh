@@ -95,15 +95,10 @@ ssh_agent_present(void)
 /* Returns the number of the authentication fd, or -1 if there is none. */
 
 int
-ssh_get_authentication_socket(void)
+ssh_get_authentication_socket_authsocket(const char *authsocket)
 {
-	const char *authsocket;
 	int sock;
 	struct sockaddr_un sunaddr;
-
-	authsocket = getenv(SSH_AUTHSOCKET_ENV_NAME);
-	if (!authsocket)
-		return -1;
 
 	bzero(&sunaddr, sizeof(sunaddr));
 	sunaddr.sun_family = AF_UNIX;
@@ -186,6 +181,7 @@ ssh_close_authentication_socket(int sock)
 		close(sock);
 }
 
+
 /*
  * Opens and connects a private socket for communication with the
  * authentication agent.  Returns the file descriptor (which must be
@@ -195,27 +191,28 @@ ssh_close_authentication_socket(int sock)
  */
 
 AuthenticationConnection *
-ssh_get_authentication_connection(void)
+ssh_get_authentication_connection_authsocket(const char *authsocket)
 {
-	AuthenticationConnection *auth;
-	int sock;
+       AuthenticationConnection *auth;
+       int sock;
 
-	sock = ssh_get_authentication_socket();
+       sock = ssh_get_authentication_socket_authsocket(authsocket);
 
-	/*
-	 * Fail if we couldn't obtain a connection.  This happens if we
-	 * exited due to a timeout.
-	 */
-	if (sock < 0)
-		return NULL;
+       /*
+        * Fail if we couldn't obtain a connection.  This happens if we
+        * exited due to a timeout.
+        */
+       if (sock < 0)
+               return NULL;
 
-	auth = xmalloc(sizeof(*auth));
-	auth->fd = sock;
-	buffer_init(&auth->identities);
-	auth->howmany = 0;
+       auth = xmalloc(sizeof(*auth));
+       auth->fd = sock;
+       buffer_init(&auth->identities);
+       auth->howmany = 0;
 
-	return auth;
+       return auth;
 }
+
 
 /*
  * Closes the connection to the authentication agent and frees any associated
