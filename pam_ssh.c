@@ -63,6 +63,7 @@
 #include <pwd.h>
 #include <signal.h>
 #include <stdio.h>
+#include <syslog.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sysexits.h>
