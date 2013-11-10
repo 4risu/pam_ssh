@@ -28,4 +28,5 @@
 
 __BEGIN_DECLS
 int	pam_get_pass(pam_handle_t *, const char **, const char *, struct options *);
+int pam_conv_pass(pam_handle_t *, const char *, struct options *);
 __END_DECLS

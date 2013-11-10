@@ -40,9 +40,7 @@
 #endif
 #include "pam_get_pass.h"
 
-static int	 pam_conv_pass(pam_handle_t *, const char *, struct options *);
-
-static int
+int
 pam_conv_pass(pam_handle_t *pamh, const char *prompt, struct options *options)
 {
 	const struct pam_conv *conv;
