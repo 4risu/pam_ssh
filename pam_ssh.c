@@ -958,25 +958,28 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 		return retval;
 	}
 
-        /* tty_raw could be NULL in which case we shouldn't bother
-         * with the per-session file */
-        if (!tty_raw) {
-                pam_ssh_log(LOG_DEBUG, "session has no tty");
-                free(dotdir);
-                openpam_restore_cred(pamh);
-                return PAM_SUCCESS;
-        }
+        /* if there is no controlling tty, then use the process id */
 
-	/* set tty_nodir to the tty with / replaced by _ */
-
-	if (!(tty_nodir = strdup(tty_raw))) {
-		pam_ssh_log(LOG_CRIT, "out of memory");
-		free(dotdir);
-		openpam_restore_cred(pamh);
-		return PAM_SERVICE_ERR;
+        if (tty_raw == NULL) {
+                pam_ssh_log(LOG_DEBUG, "no controlling tty");
+                if (asprintf(&tty_nodir, "pid%ld", (long) getpid()) == -1) {
+                        pam_ssh_log(LOG_CRIT, "out of memory");
+                        free(dotdir);
+                        openpam_restore_cred(pamh);
+                        return PAM_SERVICE_ERR;
+                }
 	}
-	for (cp = tty_nodir; (cp = strchr(cp, '/')); )
-		*cp = '_';
+        /* else set tty_nodir to the tty with / replaced by _ */
+        else {
+                if (!(tty_nodir = strdup(tty_raw))) {
+                        pam_ssh_log(LOG_CRIT, "out of memory");
+                        free(dotdir);
+                        openpam_restore_cred(pamh);
+                        return PAM_SERVICE_ERR;
+                }
+                for (cp = tty_nodir; (cp = strchr(cp, '/')); )
+                        *cp = '_';
+        }
 
 	if (asprintf(&per_session, "%s/agent-%s-%s", dotdir, hname, tty_nodir) == -1) {
 		pam_ssh_log(LOG_CRIT, "out of memory");
