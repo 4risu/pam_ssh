@@ -43,7 +43,7 @@ Version 2.0 released
 
 	* pam_ssh.c: consider TMPDIR for ssh-agent if set in environment
 
-	* pam_ssh.c: if an "ssh" group exists set it as egid
+	* pam_ssh.c: configure option for specifying the SSH agent gid
 
 2013-06-11  Wolfgang Rosenauer
 
