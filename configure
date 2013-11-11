@@ -763,6 +763,7 @@ enable_dependency_tracking
 with_gnu_ld
 with_sysroot
 enable_libtool_lock
+with_agent_gid
 with_ssl_dir
 with_pam_dir
 '
@@ -1412,6 +1413,7 @@ Optional Packages:
   --with-gnu-ld           assume the C compiler uses GNU ld [default=no]
   --with-sysroot=DIR Search for dependent libraries within DIR
                         (or the compiler's sysroot if not specified).
+  --with-agent-gid=GROUP  Specify SGID group of ssh-agent
   --with-ssl-dir=PATH     Specify path to OpenSSL installation
   --with-pam-dir=dir      Where to put pam module [[LIBDIR/security]]
 
@@ -11479,6 +11481,22 @@ cat >>confdefs.h <<_ACEOF
 #define PATH_SSH_AGENT "$PATH_SSH_AGENT"
 _ACEOF
 
+
+
+
+# Check whether --with-agent-gid was given.
+if test "${with_agent_gid+set}" = set; then :
+  withval=$with_agent_gid;
+	        if test "x$withval" != "xno" ; then
+
+cat >>confdefs.h <<_ACEOF
+#define AGENT_GID  "$withval"
+_ACEOF
+
+		fi
+
+
+fi
 
 
 # The big search for OpenSSL (stolen from OpenSSH 3.1's configure.ac)

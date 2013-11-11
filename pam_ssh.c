@@ -74,10 +74,6 @@
 #include <time.h>
 #include <grp.h>
 
-#ifndef SSH_GROUP_NAME
-#define SSH_GROUP_NAME "ssh"
-#endif
-
 #define PAM_SM_AUTH
 #define PAM_SM_SESSION
 #if !HAVE_OPENPAM
@@ -366,10 +362,11 @@ start_ssh_agent(pam_handle_t *pamh, uid_t uid, gid_t gid, const char * name, FIL
                          euid == 0, so we temporarily regain root
                          privileges first with openpam_restore_cred()
                          (which calls seteuid()). */
-
-                if ((ssh_grp = getgrnam(SSH_GROUP_NAME)) != NULL)
+#ifdef AGENT_GID
+                if ((ssh_grp = getgrnam(AGENT_GID)) != NULL)
                         rgid = ssh_grp->gr_gid;
                 else
+#endif
                         rgid = gid;
 
 		switch (openpam_restore_cred(pamh)) {

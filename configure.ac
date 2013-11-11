@@ -45,6 +45,15 @@ AC_DEFINE_UNQUOTED([PATH_SSH_AGENT], ["$PATH_SSH_AGENT"], [Path to ssh-agent])
 
 dnl Checks for libraries.
 
+AC_ARG_WITH(agent-gid,
+	[  --with-agent-gid=GROUP  Specify SGID group of ssh-agent ],
+	[
+	        if test "x$withval" != "xno" ; then
+			AC_DEFINE_UNQUOTED([AGENT_GID], [ "$withval" ], [ ])
+		fi
+	]
+)
+
 # The big search for OpenSSL (stolen from OpenSSH 3.1's configure.ac)
 AC_ARG_WITH(ssl-dir,
 	[  --with-ssl-dir=PATH     Specify path to OpenSSL installation ],
@@ -66,13 +75,13 @@ AC_CACHE_CHECK([for OpenSSL directory], ac_cv_openssldir, [
 		CPPFLAGS="$saved_CPPFLAGS"
 		LDFLAGS="$saved_LDFLAGS"
 		LIBS="$saved_LIBS -lcrypto"
-		
+
 		# Skip directories if they don't exist
 		if test ! -z "$ssldir" -a ! -d "$ssldir" ; then
 			continue;
 		fi
 		if test ! -z "$ssldir" -a "x$ssldir" != "x/usr"; then
-			# Try to use $ssldir/lib if it exists, otherwise 
+			# Try to use $ssldir/lib if it exists, otherwise
 			# $ssldir
 			if test -d "$ssldir/lib" ; then
 				LDFLAGS="-L$ssldir/lib $saved_LDFLAGS"
@@ -85,7 +94,7 @@ AC_CACHE_CHECK([for OpenSSL directory], ac_cv_openssldir, [
 					LDFLAGS="-R$ssldir $LDFLAGS"
 				fi
 			fi
-			# Try to use $ssldir/include if it exists, otherwise 
+			# Try to use $ssldir/include if it exists, otherwise
 			# $ssldir
 			if test -d "$ssldir/include" ; then
 				CPPFLAGS="-I$ssldir/include $saved_CPPFLAGS"
@@ -99,7 +108,7 @@ AC_CACHE_CHECK([for OpenSSL directory], ac_cv_openssldir, [
 		AC_RUN_IFELSE([AC_LANG_SOURCE([[
 #include <string.h>
 #include <openssl/rand.h>
-int main(void) 
+int main(void)
 {
 	char a[2048];
 	memset(a, 0, sizeof(a));
@@ -118,7 +127,7 @@ int main(void)
 	done
 
 	if test -z "$found_crypto" ; then
-		AC_MSG_ERROR([Could not find working OpenSSL library, please install or check config.log])	
+		AC_MSG_ERROR([Could not find working OpenSSL library, please install or check config.log])
 	fi
 	if test -z "$ssldir" ; then
 		ssldir="(system)"

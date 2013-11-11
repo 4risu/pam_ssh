@@ -1,5 +1,8 @@
 /* config.h.in.  Generated from configure.ac by autoheader.  */
 
+/* */
+#undef AGENT_GID
+
 /* Define to 1 if you have the declaration of `openpam_borrow_cred', and to 0
    if you don't. */
 #undef HAVE_DECL_OPENPAM_BORROW_CRED
