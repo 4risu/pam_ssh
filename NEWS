@@ -18,6 +18,8 @@ General improvements and bugfixes
   create the session file
 * return PAM_SESSION_ERR from within the session part
   instead of PAM_AUTH_ERR
+* honour TMPDIR when starting ssh-agent
+* start ssh-agent with gid of group "ssh" if it exists
 
 
 Version 1.98

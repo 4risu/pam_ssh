@@ -41,6 +41,9 @@ Version 2.0 released
 	* pam_ssh.c: fix faulty return in pam_sm_{open,close}_session()
 	  Returns PAM_SESSION_ERR instead of PAM_AUTH_ERR in pam_sm_{open,close}_session()
 
+	* pam_ssh.c: consider TMPDIR for ssh-agent if set in environment
+
+	* pam_ssh.c: if an "ssh" group exists set it as egid
 
 2013-06-11  Wolfgang Rosenauer
 
