@@ -24,7 +24,5 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 # 
-# $Id: bootstrap.sh,v 1.2 2004/02/19 20:47:56 akorty Exp $
 
-export WANT_AUTOMAKE=1.7
 aclocal && autoheader && libtoolize && automake --add-missing --gnu && autoconf
