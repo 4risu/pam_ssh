@@ -362,8 +362,8 @@ start_ssh_agent(pam_handle_t *pamh, uid_t uid, gid_t gid, const char * name, FIL
                          euid == 0, so we temporarily regain root
                          privileges first with openpam_restore_cred()
                          (which calls seteuid()). */
-#ifdef AGENT_GID
-                if ((ssh_grp = getgrnam(AGENT_GID)) != NULL)
+#ifdef SSH_AGENT_GROUP_NAME
+                if ((ssh_grp = getgrnam(SSH_AGENT_GROUP_NAME)) != NULL)
                         rgid = ssh_grp->gr_gid;
                 else
 #endif

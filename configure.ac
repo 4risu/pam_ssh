@@ -1,5 +1,5 @@
 dnl Copyright (c) 2002, 2004, 2007 Andrew J. Korty
-dnl           (c) 2006-2009 Wolfgang Rosenauer
+dnl           (c) 2006-2013 Wolfgang Rosenauer
 dnl All rights reserved.
 dnl 
 dnl Redistribution and use in source and binary forms, with or without
@@ -45,18 +45,18 @@ AC_DEFINE_UNQUOTED([PATH_SSH_AGENT], ["$PATH_SSH_AGENT"], [Path to ssh-agent])
 
 dnl Checks for libraries.
 
-AC_ARG_WITH(agent-gid,
-	[  --with-agent-gid=GROUP  Specify SGID group of ssh-agent ],
+AC_ARG_WITH(ssh-agent-group,
+	[  --with-ssh-agent-group=GROUP  Specify SGID group of ssh-agent ],
 	[
 	        if test "x$withval" != "xno" ; then
-			AC_DEFINE_UNQUOTED([AGENT_GID], [ "$withval" ], [ ])
+			AC_DEFINE_UNQUOTED([SSH_AGENT_GROUP_NAME], [ "$withval" ], [ ])
 		fi
 	]
 )
 
 # The big search for OpenSSL (stolen from OpenSSH 3.1's configure.ac)
 AC_ARG_WITH(ssl-dir,
-	[  --with-ssl-dir=PATH     Specify path to OpenSSL installation ],
+	[  --with-ssl-dir=PATH           Specify path to OpenSSL installation ],
 	[
 		if test "x$withval" != "xno" ; then
 			tryssldir=$withval
