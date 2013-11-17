@@ -118,7 +118,8 @@
 #define PAM_OPT_BLANK_PASSPHRASE_NAME	"allow_blank_passphrase"
 #define PAM_OPT_NULLOK_NAME "nullok"
 #define SSH_DIR ".ssh"
-#define SSH_LOGIN_KEYS_DIR "login-keys.d"
+#define SSH_LOGIN_KEYS_DIR   "login-keys.d"
+#define SSH_SESSION_KEYS_DIR "session-keys.d"
 
 enum {
 #if HAVE_OPENPAM || HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
@@ -324,7 +325,9 @@ add_keys(pam_handle_t *pamh, AuthenticationConnection *ac)
 static int
 start_ssh_agent(pam_handle_t *pamh, uid_t uid, gid_t gid, const char * name, FILE **env_read)
 {
+#ifdef SSH_AGENT_GROUP_NAME
         struct group *ssh_grp;          /* ssh group holder, if any */
+#endif
         gid_t rgid;                     /* ssh GID if ssh group exist, gid otherwise */
 	pid_t child_pid;		/* child process that spawns agent */
 	int child_pipe[2];		/* pipe to child process */
@@ -537,16 +540,23 @@ login_keys_selector(const struct dirent * candidate)
 }
 
 static void
-unlock_standard_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
+unlock_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
                      int allow_blank)
 {
 	char *files[] = {"id_ecdsa", "id_dsa", "id_rsa", "identity", NULL};
 	int i;
+        int n = 0;
 	char *path;
+        char *sessiondir;
+        struct dirent **keylist = NULL;
+        const char *file;
+
 	if (0 == pass) {
 		pam_ssh_log(LOG_DEBUG, "No preceding password.");
 		return;
 	}
+
+        /* process default keys */
 	pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.", dotdir);
 	for (i = 0; files[i]; ++i) {
 		pam_ssh_log(LOG_DEBUG/*2*/, "SSH key candidate '%s'.", files[i]);
@@ -562,6 +572,43 @@ unlock_standard_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
 		}
 		free(path);
 	}
+
+        /* process keys in session directory */
+        if (asprintf(&sessiondir, "%s/%s", dotdir, SSH_SESSION_KEYS_DIR) == -1) {
+                pam_ssh_log(LOG_CRIT, "out of memory");
+                openpam_restore_cred(pamh);
+                return;
+        }
+
+	n = scandir(sessiondir, &keylist, &login_keys_selector, alphasort);
+	if (-1 == n) {
+		if (ENOMEM == errno) {
+			pam_ssh_log(LOG_CRIT, "out of memory");
+			openpam_restore_cred(pamh);
+			return;
+		}
+		else {
+			pam_ssh_log(LOG_DEBUG, "No SSH session-keys directory.");
+                        return;
+		}
+	}
+	while (n--) {
+		file = keylist[n]->d_name;
+		pam_ssh_log(LOG_DEBUG, "SSH session key candidate '%s'.", file);
+		/* Locate the user's private key file. */
+		if (asprintf(&path, "%s/%s", dotdir, file) == -1) {
+			pam_ssh_log(LOG_CRIT, "out of memory");
+			free(keylist);
+                        return;
+		}
+		if (PAM_SUCCESS == auth_via_key(pamh, path, file, pass, allow_blank)) {
+			pam_ssh_log(LOG_DEBUG, "SSH key '%s' decrypted.", file);
+		} else {
+			pam_ssh_log(LOG_DEBUG, "SSH key candidate '%s' failed.", file);
+		}
+		free(path);
+	}
+        free(keylist);
 }
 
 
@@ -669,7 +716,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 		pam_ssh_log(LOG_ERR, "can't get username (ret=%d)", retval);
 		return retval;
 	}
-        
+
 	if (!(user && (pwent = getpwnam(user)))) {
 		pam_ssh_log(LOG_ERR, "user not known");
 		if (! pam_test_option(&options, PAM_OPT_USE_FIRST_PASS, NULL)) {
@@ -743,7 +790,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	if (pam_test_option(&options, PAM_OPT_USE_FIRST_PASS, NULL)) {
 		pam_ssh_log(LOG_DEBUG, "Using previous password for SSH keys.");
 		/* Unlock any of the standard SSH keys with the password from the previous PAM module. */
-		unlock_standard_keys(pamh,pass,dotdir,allow_blank_passphrase);
+		unlock_keys(pamh,pass,dotdir,allow_blank_passphrase);
 		/* Fail if there are no SSH login keys. */
 		if (0 == n) {
 			CLEANUP_AND_RETURN(PAM_AUTH_ERR);
@@ -757,7 +804,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	if (pam_test_option(&options, PAM_OPT_TRY_FIRST_PASS, NULL)) {
 		pam_ssh_log(LOG_DEBUG, "Trying previous password for SSH keys.");
 		/* Unlock any of the standard SSH keys with the password from the previous PAM module. */
-		unlock_standard_keys(pamh,pass,dotdir,allow_blank_passphrase);
+		unlock_keys(pamh,pass,dotdir,allow_blank_passphrase);
 		/* Fail if there are no SSH login keys. */
 		if (0 == n) {
 			CLEANUP_AND_RETURN(PAM_AUTH_ERR);
@@ -782,7 +829,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 		CLEANUP_AND_RETURN(retval);
 	}
 	/* Unlock any of the standard SSH keys with the password. */
-	unlock_standard_keys(pamh, pass, dotdir, allow_blank_passphrase);
+	unlock_keys(pamh, pass, dotdir, allow_blank_passphrase);
 	/* Unlock login keys with the password. */
 	retval = unlock_at_least_one_key(pamh, pass, logindir, namelist, n, allow_blank_passphrase);
 	CLEANUP_AND_RETURN(retval);
@@ -808,7 +855,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	int env_write;			/* env file descriptor */
 	char hname[MAXHOSTNAMELEN];	/* local hostname */
 	int no_link;      /* link per-agent file? */
-	char *dotdir;		/* .ssh dir name */
+	char *dotdir;		        /* .ssh dir name */
 	char *per_agent;		/* to store env */
 	char *per_session;		/* per-session filename */
 	const struct passwd *pwent;	/* user's passwd entry */
