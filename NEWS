@@ -14,12 +14,17 @@ General improvements and bugfixes
 * "keyfiles" option has been removed and all found keys
   which can be opened using the provided passphrase will be
   added to the agent
+* alternative keys not used for login purposes and not named
+  like the default keys will be decrypted and saved for the
+  agent when placed in ~/.ssh/session-keys.d directory
 * when there is no controlling tty now use the PID to
   create the session file
 * return PAM_SESSION_ERR from within the session part
   instead of PAM_AUTH_ERR
 * honour TMPDIR when starting ssh-agent
-* start ssh-agent with gid of group "ssh" if it exists
+* start ssh-agent with GID of the group given at
+  compile time to the new configure option
+  --with-ssh-agent-group
 
 
 Version 1.98

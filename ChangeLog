@@ -1,5 +1,13 @@
 Version 2.0 released
 ====================
+
+2013-11-17  Wolfgang Rosenauer
+
+	* pam_ssh.c: search additional keys in directory session-keys.d
+	  Users having alternative keys (non-default names) and want them
+	  unlocked at login with the passphrase and added to the agent
+	  can now put or link them into .ssh/session-keys.d directory
+
 2013-11-10  Wolfgang Rosenauer
 
         imported Debian patches

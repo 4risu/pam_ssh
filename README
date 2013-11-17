@@ -15,13 +15,15 @@ Per-user setup
 
 pam_ssh will try to decrypt the traditional SSH keys, that is, files
 matching $HOME/.ssh/id(entity|_(r|d|ecd)sa).  pam_ssh will also try to
-decrypt all keys in the directory $HOME/.ssh/login-keys.d, and (if
-your system administrator has configured your system thus) allow you
-to log in using any of these login keys. So if you want to log in by
-using an SSH key passphrase, you should create a login-keys.d
-directory and in this directory create (symbolic links to) all the
-keys you want to use as login keys. Nevertheless keys in the directory
-$HOME/.ssh/login-keys.d with .disabled or .frozen as suffix are ignored.
+decrypt all keys in the directories $HOME/.ssh/login-keys.d and
+$HOME/.ssh/session-keys.d, and (if your system administrator has
+configured your system thus) allow you to log in using any of these login
+keys. So if you want to log in by using an SSH key passphrase, you should
+create a login-keys.d directory and in this directory create (symbolic
+links to) all the keys you want to use as login keys. Nevertheless keys
+in the directory $HOME/.ssh/login-keys.d with .disabled or .frozen as
+suffix are ignored. The handling for keys in $HOME/.ssh/session-keys.d
+is similar bot those are not used for login purposes.
 
 All SSH keys that are successfully decrypted will be added to the
 ssh-agent.
