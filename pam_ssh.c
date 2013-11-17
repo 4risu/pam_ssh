@@ -559,7 +559,7 @@ unlock_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
         /* process default keys */
 	pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.", dotdir);
 	for (i = 0; files[i]; ++i) {
-		pam_ssh_log(LOG_DEBUG/*2*/, "SSH key candidate '%s'.", files[i]);
+		pam_ssh_log(LOG_DEBUG, "SSH key candidate '%s'.", files[i]);
 		/* Locate the user's private key file. */
 		if (asprintf(&path, "%s/%s", dotdir, files[i]) == -1) {
 			pam_ssh_log(LOG_CRIT, "out of memory");
@@ -580,6 +580,7 @@ unlock_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
                 return;
         }
 
+        pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.", sessiondir);
 	n = scandir(sessiondir, &keylist, &login_keys_selector, alphasort);
 	if (-1 == n) {
 		if (ENOMEM == errno) {
