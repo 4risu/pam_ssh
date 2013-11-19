@@ -42,7 +42,7 @@ pam_ssh_la_SOURCES = \
 libdir				= @PAMDIR@
 man_MANS			= pam_ssh.8
 AM_CFLAGS			= -Wall
-AUTOMAKE_OPTIONS		= dist-bzip2
+AUTOMAKE_OPTIONS		= dist-bzip2 dist-xz
 EXTRA_pam_ssh_la_SOURCES	= openpam_cred.h pam_opttab.h pam_option.h \
 				  pam_get_pass.h strlcpy.h strnvis.h
 EXTRA_DIST			= $(man_MANS) bootstrap.sh pam_ssh.spec \
