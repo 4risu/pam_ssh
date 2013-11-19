@@ -10,52 +10,52 @@ Version 2.0 released
 
 2013-11-10  Wolfgang Rosenauer
 
-        imported Debian patches
-	* update openssh embedded code
-	  The upstream source embeds code from OpenSSH,
-	  this embedded code is updated against OpenSSH-6.0p1
-	  code; then ECDSA keys can be supported.
-	  Basically files containing the used code are
-	  brought in from the OpenSSH-6.0p1 and then
-	  the unused code is commented out by hand.
-	  Ideally the involved code may be invoked through
-	  a share library, but unfortunately such a library
-	  does not exist.
+	* imported Debian patches:
+		- openssh embedded code: update
+	  	The upstream source embeds code from OpenSSH,
+	  	this embedded code is updated against OpenSSH-6.0p1
+	  	code; then ECDSA keys can be supported.
+	  	Basically files containing the used code are
+	  	brought in from the OpenSSH-6.0p1 and then
+	  	the unused code is commented out by hand.
+	  	Ideally the involved code may be invoked through
+	  	a share library, but unfortunately such a library
+	  	does not exist.
 
-	* pam_ssh.c: fix missing syslog include
+		- pam_ssh.c: fix missing syslog include
 
-	* pam_ssh.c: safe spawn of the ssh-agent
+		- pam_ssh.c: safe spawn of the ssh-agent
 
-	* pam_ssh.c: inexistent configuration directory handling
-	  Short cut the session phase if no configuration directory exists:
-	  it is meant to prevent meangningless ssh-agent launches for users
-	  that obviously never use ssh.
+		- pam_ssh.c: inexistent configuration directory handling
+	  	Short cut the session phase if no configuration directory exists:
+	  	it is meant to prevent meangningless ssh-agent launches for users
+	  	that obviously never use ssh.
 
-	* pam_ssh.c: let ssh-agent to determine the appropriate shell style
+		- pam_ssh.c: let ssh-agent to determine the appropriate shell style
 
-	* pam_get_pass.c, pam_get_pass.h, pam_ssh.c:
-	  try_first_password implementation and specific login keys
-	  Implement the intended semantics of try_first_password as described in
-	  in the manual page (and PAM).
-	  Ask for SSH passphrase even if user does not exist.
-	  Look for SSH keys in  $HOME/.ssh/login-keys.d/, given that SSH keys
-	  with .disabled or .frozen as suffix are ignored.
-	  "keyfiles" option has been removed
+		- pam_get_pass.c, pam_get_pass.h, pam_ssh.c:
+	  		try_first_password implementation and specific login keys
+	  	Implement the intended semantics of try_first_password as described in
+	  	in the manual page (and PAM).
+	  	Ask for SSH passphrase even if user does not exist.
+	  	Look for SSH keys in  $HOME/.ssh/login-keys.d/, given that SSH keys
+	  	with .disabled or .frozen as suffix are ignored.
+	  	"keyfiles" option has been removed
 
-	* pam_ssh.c: handle session with no controlling tty
-	  Let the PAM session handle situations where there is no controlling tty
-	  by using the PID to construct the sessoin file name.
+		- pam_ssh.c: handle session with no controlling tty
+	  	Let the PAM session handle situations where there is no controlling tty
+	  	by using the PID to construct the sessoin file name.
 
-	* pam_ssh.c: fix faulty return in pam_sm_{open,close}_session()
-	  Returns PAM_SESSION_ERR instead of PAM_AUTH_ERR in pam_sm_{open,close}_session()
+		- pam_ssh.c: fix faulty return in pam_sm_{open,close}_session()
+	  	Returns PAM_SESSION_ERR instead of PAM_AUTH_ERR in pam_sm_{open,close}_session()
 
-	* pam_ssh.c: consider TMPDIR for ssh-agent if set in environment
+		- pam_ssh.c: consider TMPDIR for ssh-agent if set in environment
 
-	* pam_ssh.c: configure option for specifying the SSH agent gid
+		- pam_ssh.c: configure option for specifying the SSH agent gid
 
 2013-06-11  Wolfgang Rosenauer
 
-        * pam_ssh.c: fix credential restore if there is no TTY or the
+	* pam_ssh.c: fix credential restore if there is no TTY or the
 	  agent file cannot be stat()ted.
 	  Patch by James Carter.
 	  (https://bugzilla.novell.com/show_bug.cgi?id=823484)
@@ -90,7 +90,7 @@ Version 1.97 released
 	* pam_get_pass.c: CVE-2009-1273
 	  pam_ssh used a certain prompt if a user found to exist to ask
 	  for the SSH passphrase explicitely depending on whether the
-	  username was valid or invalid, which made it easier for remote 
+	  username was valid or invalid, which made it easier for remote
 	  attackers to enumerate usernames.
 
 **********************************************************************
@@ -107,9 +107,9 @@ Version 1.96 released (Novell DeveloperNet)
 	* pam_ssh.c (key_load_private_maybe): New wrapper for
  	  key_load_private() that checks whether the private key's
 	  passphrase is blank.  If so and if allow_blank_passphrase isn't set
-	  or the user supplied passphrase isn't empty, this function returns 
-	  NULL.  This approach is necessary because key_load_private() will 
-	  load a key with a blank passphrase regardless of the passphrase 
+	  or the user supplied passphrase isn't empty, this function returns
+	  NULL.  This approach is necessary because key_load_private() will
+	  load a key with a blank passphrase regardless of the passphrase
 	  entered.  Thanks to Rob Henderson for the report.
 
 Version 1.95 released (Novell DeveloperNet)
@@ -135,7 +135,7 @@ Version 1.94 released (Novell DeveloperNet)
 
 	* pam_ssh.c: fixed some debug output, create the agent file
 	  writable for the user to be able to recover from a system crash
-	  and fixed a missing credential restore which caused pam to fail 
+	  and fixed a missing credential restore which caused pam to fail
 	  for following modules in error case
 
 Version 1.93 released (Novell DeveloperNet)
@@ -152,8 +152,8 @@ Version 1.93 released (Novell DeveloperNet)
 	  PAM option 'debug' is supported now
 	  added more syslog output in debug mode
 
-	* pam_ssh.c: we should be able to recover now correctly after system 
-	  crashes where we are not able to run the close_session using 
+	* pam_ssh.c: we should be able to recover now correctly after system
+	  crashes where we are not able to run the close_session using
 	  the machine's uptime
 
 Version 1.92 released (Novell DeveloperNet)
@@ -231,7 +231,7 @@ Version 1.9 released
 
 	* ltconfig: Deleted this file because -avoid-version is all we
 	need.
-	
+
 	* atomicio.c, authfd.c, authfile.c, bufaux.c, buffer.c, cipher.c,
 	cipher-3des1.c, cipher-bf1.c, cipher-ctr.c, key.c, log.c,
 	openpam_borrow_cred.c, openpam_restore_cred.c, pam_get_pass.c,
@@ -369,7 +369,7 @@ Version 1.8 released
 	environment file.
 
 Version 1.7 released
-====================	
+====================
 
 2002-08-09  Andrew J. Korty  <ajk@iu.edu>
 
@@ -377,14 +377,14 @@ Version 1.7 released
 	buffer.c, buffer.h, cipher.c, cipher.h, getput.h, kex.h, key.c,
 	key.h, log.c, log.h, pam_ssh.c, rijndael.c, rijndael.h: Import
 	changes from OpenSSH 3.4p1.
-	
+
 	* pam_ssh.c: Import changes from FreeBSD: remove extraneous
 	free()s, add __unused qualifiers, add support for OpenPAM, add
 	support for pam_std_option().  Retire old options mechanism.
 
 	* pam_std_option.c: Import from FreeBSD for platforms that need
 	it.
-	
+
 	* pam_get_pass.c, pam_mod_misc.h: Imported changes from FreeBSD.
 
 	* openpam_borrow_cred.c, openpam_restore_cred.c: Imported from
@@ -432,7 +432,7 @@ Version 1.7 released
 	header files and macros before trying to use them.
 
 Version 1.6 released
-====================	
+====================
 
 2001-08-19  Andrew J. Korty  <ajk@iu.edu>
 
@@ -446,7 +446,7 @@ Version 1.6 released
 
 	* log-client.c, log-client.h: Removed--moved functionality into
 	log.c and log.h.
-	
+
 	* authfd.c, authfd.h, authfile.c, authfile.h, cipher.c, key.c,
 	key.h, log.c, log.h, rijndael.c, rijndael.h, xmalloc.c: Updated
 	OpenSSH files to version 2.9p2.
