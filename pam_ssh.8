@@ -32,11 +32,8 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.\" $Id: pam_ssh.8,v 1.7 2008/05/12 18:57:12 rosenauer Exp $
-.\"
-.Dd November 26, 2001
+.Dd November 20, 2013
 .Dt PAM_SSH 8
-.Os
 .Sh NAME
 .Nm pam_ssh
 .Nd authentication and session management with SSH private keys
@@ -66,13 +63,21 @@ It also provides null functions for the remaining categories.
 The
 SSH
 authentication component
-provides a function to verify the identity of a user
-.Pq Fn pam_sm_authenticate ,
+verifies the identity of a user
 by prompting the user for a passphrase and verifying that it can
-decrypt the target user's SSH key using that passphrase.
+decrypt at least one of the user's SSH login
+(or authentication)
+keys using that passphrase.
+.Pp
+The user's SSH login keys must be
+either located or symbolically linked into
+the per-user dedicated folder
+.Pa ~/.ssh/login-keys.d/
+in the user's home directory.
 .Pp
 The following options may be passed to the authentication module:
-.Bl -tag -width ".Cm use_first_pass"
+.\".Bl -tag -width ".Cm use_first_pass"
+.Bl -tag -width Ds -compact
 .It Cm debug
 .Xr syslog 3
 debugging information at
@@ -84,77 +89,169 @@ is not the first in the stack,
 and a previous module
 obtained the user's password,
 that password is used
-to authenticate the user.
+to decrypt the user's SSH login keys.
 If this fails,
-the authentication module returns failure
-without prompting the user for a password.
-This option has no effect
-if the authentication module
-is the first in the stack,
-or if no previous modules
-obtained the user's password.
+then the authentication module returns failure
+without prompting the user for a passphrase.
+.\"This option has no effect
+.\"if the authentication module
+.\"is the first in the stack,
+.\"or if no previous modules
+.\"obtained the user's password.
 .It Cm try_first_pass
-This option is similar to the
+Similar to the
 .Cm use_first_pass
 option,
-except that if the previously obtained password fails,
-the user is prompted for another password.
+except that if the previously obtained password fails
+to decrypt any of the SSH login keys,
+then the user is prompted for an SSH passphrase.
 .It Cm nullok
-Allow empty passphrases.
+Allow SSH keys with no passphrase.
 .El
+.Pp
+If neither
+.Cm use_first_pass
+nor
+.Cm try_first_pass
+is specified,
+.Nm pam_ssh
+will unconditionally ask for an SSH passphrase.
+.Pp
+The now deprecated name
+.Cm allow_blank_passphrase
+for
+.Cm nullok
+is kept for compatibility reasons.
 .Ss SSH Session Management Module
 The
 SSH
 session management component
-provides functions to initiate
-.Pq Fn pam_sm_open_session
-and terminate
-.Pq Fn pam_sm_close_session
-sessions.
-The
-.Fn pam_sm_open_session
-function starts an SSH agent,
-passing it any private keys it decrypted
-during the authentication phase,
-and sets the environment variables
-the agent specifies.
-The
-.Fn pam_sm_close_session
-function kills the previously started SSH agent
+initiates sessions by launching an SSH agent,
+passing it any user's SSH login keys successfully decrypted
+during the authentication phase and any additional user SSH session keys successfully decrypted,
+and sets dedicated environment variables
+accordingly;
+the environment variable TMPDIR,
+which can be set through the pam_tmpdir module for instance,
+is also honoured by being passed to the SSH agent.
+.Pp
+The SSH
+session management component
+terminates the session by killing the previously launched SSH agent
 by sending it a
 .Dv SIGTERM .
 .Pp
-The following options may be passed to the session management module:
-.Bl -tag -width ".Cm use_first_pass"
+The traditional SSH keys
+.Pa ~/.ssh/identity ,
+.Pa ~/.ssh/id_rsa ,
+.Pa ~/.ssh/id_dsa ,
+and
+.Pa ~/.ssh/id_ecdsa
+are considered as the default SSH session keys.
+Nonetheless,
+extra user SSH session keys can be
+either located or symbolically linked into
+the per-user dedicated folder
+.Pa ~/.ssh/session-keys.d/
+in the user's home directory.
+.Pp
+The following option may be passed to the session management module:
+.\".Bl -tag -width ".Cm use_first_pass"
+.Bl -tag -width Ds -compact
 .It Cm debug
 .Xr syslog 3
 debugging information at
 .Dv LOG_DEBUG
 level.
 .El
+.Sh INFORMATION LEAKS
+Be careful with the using the
+.Cm try_first_pass
+option when
+.Nm pam_ssh
+is the first authentication module
+because it will then leak information about existing users
+without login keys: such users will not be asked for a specific SSH
+passphrase, whereas non-existing users and existing users with
+login keys will be asked for a passphrase.
 .Sh FILES
-.Bl -tag -width ".Pa $HOME/.ssh2/id_dsa_*" -compact
-.It Pa $HOME/.ssh/identity
-SSH1/OpenSSH RSA key
-.It Pa $HOME/.ssh/id_dsa
-OpenSSH DSA key
-.It Pa $HOME/.ssh2/id_rsa_*
-SSH2 RSA keys
-.It Pa $HOME/.ssh2/id_dsa_*
-SSH2 DSA keys
+.Bl -tag -width Ds -compact
+.It Pa ~/.ssh/
+This directory is the default per-user location
+for all user-specific SSH configuration
+and SSH authentication information
+as expected by
+SSH
+and its friends.
+.Pp
+.It Pa ~/.ssh/identity
+.It Pa ~/.ssh/id_rsa
+.It Pa ~/.ssh/id_dsa
+.It Pa ~/.ssh/id_ecdsa
+Contains the traditional private key for authentication.
+These files contain sensitive data
+and should be readable by the user but not accessible by others:
+any traditional private key file that is accessible by others
+is simply ignored.
+While the SSH authentication component ignores
+the traditional private keys,
+the SSH session management component passes
+any successfully decrypted traditional key
+to the launched SSH agent.
+.Pp
+.It Pa ~/.ssh/login-keys.d/
+This directory is the dedicated per-user location for
+files or symbolic links to files
+that
+contains SSH private keys
+considered
+by the SSH authentication component.
+.Nm pam_ssh
+ignores
+any private key file that is accessible by others
+or that possesses .disabled or .frozen as suffix.
+Each login key successfully decrypted is passed
+by the SSH session management component
+to the lauched SSH agent.
+.Pp
+.It Pa ~/.ssh/session-keys.d/
+This directory is the dedicated per-user location for
+files or symbolic links to files
+that contains (extra) SSH private keys
+considered
+only
+by the SSH session management component.
+.Nm pam_ssh
+ignores
+any private key file that is accessible by others
+or that possesses .disabled or .frozen as suffix.
+Each session key successfully decrypted is passed
+to the lauched SSH agent.
 .El
 .Sh SEE ALSO
+.Xr ssh 1 ,
 .Xr ssh-agent 1 ,
+.Xr ssh-add 1 ,
+.Xr ssh-keygen 1 ,
 .Xr syslog 3 ,
 .Xr pam.conf 5 ,
-.Xr pam 8
+.Xr pam.d 5 ,
+.Xr pam 8 ,
 .Sh AUTHORS
 .Pp
 .An -nosplit
-.An "Andrew J. Korty" Aq ajk@iu.edu
+.An "Andrew J. Korty" <ajk@iu.edu>
 wrote
 .Nm .
 .An "Dag-Erling Smorgrav"
 wrote the original OpenPAM support code.
 .An "Mark R V Murray"
 wrote the original version of this manual page.
+.An "Jens Peter Secher"
+introduced the login-key concept.
+Refreshed for Debian by
+.An "Jerome Benoit" <calculus@rezozer.net>.
+.Nm
+is currently maintained by
+.An "Wolfgang Rosenauer".
+.\" eof
