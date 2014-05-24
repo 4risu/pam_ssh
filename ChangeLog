@@ -1,3 +1,12 @@
+Version 2.01 released
+=====================
+
+2014-05-24  Wolfgang Rosenauer
+
+	* changelog format cleanup
+	* pam_ssh.1: updated man page to reflect the current implementation
+
+
 Version 2.0 released
 ====================
 

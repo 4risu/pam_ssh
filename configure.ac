@@ -1,5 +1,5 @@
 dnl Copyright (c) 2002, 2004, 2007 Andrew J. Korty
-dnl           (c) 2006-2013 Wolfgang Rosenauer
+dnl           (c) 2006-2014 Wolfgang Rosenauer
 dnl All rights reserved.
 dnl 
 dnl Redistribution and use in source and binary forms, with or without
@@ -26,12 +26,12 @@ dnl
 
 dnl Process this file with autoconf to produce a configure script.
 
-AC_INIT([pam_ssh],[2.0],[ajk@ajk.name])
+AC_INIT([pam_ssh],[2.01],[ajk@ajk.name])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_SRCDIR([pam_ssh.c])
 AC_CANONICAL_TARGET([])
 AM_DISABLE_STATIC
-AM_INIT_AUTOMAKE(pam_ssh, 2.0)
+AM_INIT_AUTOMAKE(pam_ssh, 2.01)
 AM_PROG_LIBTOOL
 AC_SUBST(LIBTOOL_DEPS)
 
