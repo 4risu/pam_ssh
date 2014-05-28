@@ -32,20 +32,21 @@ pam_ssh_la_SOURCES = \
 	atomicio.c atomicio.h authfd.c authfd.h \
 	rsa.c rsa.h \
 	authfile.c authfile.h \
-	bufec.c bufbn.c bufaux.c buffer.c buffer.h \
+	bufec.c bufbn.c bufaux.c buffer.c buffer.h bufaux.h \
 	cipher.c cipher.h	    \
 	acss.c cipher-acss.c acss.h \
 	cipher-3des1.c cipher-bf1.c cipher-ctr.c  \
 	getput.h kex.h key.c key.h cleanup.c fatal.c log.c log.h    \
 	pam_ssh.c rijndael.c rijndael.h xmalloc.c \
-	pam_ssh_log.c xmalloc.h
+	pam_ssh_log.c pam_ssh_log.h xmalloc.h \
+	ssh2.h ssh.h defines.h includes.h
 libdir				= @PAMDIR@
 man_MANS			= pam_ssh.8
 AM_CFLAGS			= -Wall
 AUTOMAKE_OPTIONS		= dist-bzip2 dist-xz
 EXTRA_pam_ssh_la_SOURCES	= openpam_cred.h pam_opttab.h pam_option.h \
 				  pam_get_pass.h strlcpy.h strnvis.h
-EXTRA_DIST			= $(man_MANS) bootstrap.sh pam_ssh.spec \
+EXTRA_DIST			= $(man_MANS) bootstrap.sh pam_ssh.spec pam.conf.example \
 				  pam_test.c
 LIBTOOL_DEPS			= @LIBTOOL_DEPS@
 
