@@ -516,23 +516,42 @@ login_keys_selector(const struct dirent * candidate)
 	if (candidate) {
 		mode_t mode=DTTOIF(candidate->d_type);
 		/* Discard non-regular/non-linked files. */
-		if ((S_ISREG(mode)) || (S_ISLNK(mode))) {
+		if (S_ISREG(mode)) {
 			/* Ignore disabled/frozen files. */
 			const char * suffix=strchrnul(candidate->d_name,'.');
 			if (!((!(strcmp(".disabled",suffix))) || (!(strcmp(".frozen",suffix))))) {
-				pam_ssh_log(LOG_DEBUG/*2*/, "'%s' link or file is selected", candidate->d_name);
+				pam_ssh_log(LOG_DEBUG/*2*/, "file '%s' selected.", candidate->d_name);
 				return 1;
 			}
 			else {
-				pam_ssh_log(LOG_DEBUG/*2*/, "'%s' link or file is ignored", candidate->d_name);
+				pam_ssh_log(LOG_DEBUG/*2*/, "file '%s' ignored.", candidate->d_name);
 				return 0;
 			}
 		}
-		else {
-			pam_ssh_log(LOG_DEBUG/*2*/, "'%s' is not a link or a regular file", candidate->d_name);
-			return 0;
+		else if (S_ISLNK(mode)) {
+			/* Ignore disabled/frozen files. */
+			const char * suffix=strchrnul(candidate->d_name,'.');
+			if (!((!(strcmp(".disabled",suffix))) || (!(strcmp(".frozen",suffix))))) {
+				pam_ssh_log(LOG_DEBUG/*2*/, "link '%s' selected.", candidate->d_name);
+				return 1;
+			}
+			else {
+				pam_ssh_log(LOG_DEBUG/*2*/, "link '%s' ignored.", candidate->d_name);
+				return 0;
+			}
 		}
-	}
+                else if (S_ISDIR(mode)) {
+                        /* the current and parent directories are implicitly ignored */
+                        if (!((*(candidate->d_name) == '.') && ((*(candidate->d_name+1) == '\0') || ((*(candidate->d_name+1) == '.') && (*(candidate->d_name+2) == '\0'))))) {
+                                pam_ssh_log(LOG_DEBUG/*2*/, "directory '%s' ignored.", candidate->d_name);
+                        }
+                return 0;
+                }
+                else {
+                        pam_ssh_log(LOG_DEBUG/*2*/, "file '%s' discarded.", candidate->d_name);
+                        return 0;
+                }
+        }
 
 	return 0;
 }
