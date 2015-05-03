@@ -3148,7 +3148,7 @@ sshkey_private_to_blob2(const struct sshkey *prv, struct sshbuf *blob,
 	sshbuf_reset(blob);
 	if ((r = sshbuf_put(blob, MARK_BEGIN, MARK_BEGIN_LEN)) != 0)
 		goto out;
-	for (i = 0; i < strlen(b64); i++) {
+	for (i = 0; i < strlen((char *)(b64)); i++) {
 		if ((r = sshbuf_put_u8(blob, b64[i])) != 0)
 			goto out;
 		/* insert line breaks */
@@ -3178,7 +3178,7 @@ sshkey_private_to_blob2(const struct sshkey *prv, struct sshbuf *blob,
 		free(pubkeyblob);
 	}
 	if (b64 != NULL) {
-		explicit_bzero(b64, strlen(b64));
+		explicit_bzero(b64, strlen((char *)(b64)));
 		free(b64);
 	}
 	return r;
@@ -3252,7 +3252,7 @@ sshkey_parse_private2(struct sshbuf *blob, int type, const char *passphrase,
 	}
 
 	/* decode base64 */
-	if ((r = sshbuf_b64tod(decoded, sshbuf_ptr(encoded))) != 0)
+	if ((r = sshbuf_b64tod(decoded, (char *)(sshbuf_ptr(encoded)))) != 0)
 		goto out;
 
 	/* check magic */
