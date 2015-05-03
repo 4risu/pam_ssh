@@ -175,6 +175,12 @@
 ////#include "platform.h"
 ////#include "openbsd-compat/openbsd-compat.h"
 #include "base64.h"
+#if !defined(HAVE_B64_NTOP) && !defined(HAVE___B64_NTOP)
+#	define b64_ntop unambigous_b64_ntop
+#endif
+#if !defined(HAVE_B64_PTON) && !defined(HAVE___B64_PTON)
+#	define b64_pton unambigous_b64_pton
+#endif
 #ifndef HAVE_EXPLICIT_BZERO
 void explicit_bzero(void *p, size_t n);
 #endif
@@ -184,7 +190,6 @@ int timingsafe_bcmp(const void *, const void *, size_t);
 #ifndef HAVE_BCRYPT_PBKDF
 int bcrypt_pbkdf(const char *, size_t, const u_int8_t *, size_t, u_int8_t *, size_t, unsigned int);
 #endif
-
 ////#include "openbsd-compat/bsd-nextstep.h"
 ////
 ////#include "entropy.h"
