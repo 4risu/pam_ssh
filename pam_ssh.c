@@ -598,7 +598,7 @@ unlock_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
 		file = keylist[n]->d_name;
 		pam_ssh_log(LOG_DEBUG, "SSH session key candidate '%s'.", file);
 		/* Locate the user's private key file. */
-		if (asprintf(&path, "%s/%s", dotdir, file) == -1) {
+		if (asprintf(&path, "%s/%s", sessiondir, file) == -1) {
 			pam_ssh_log(LOG_CRIT, "out of memory");
 			free(keylist);
                         return;
