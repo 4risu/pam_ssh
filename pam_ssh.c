@@ -209,7 +209,7 @@ key_load_private_maybe(const char *path, const char *passphrase,
 
 /*
  * Authenticate a user's key by trying to decrypt it with the password
- * provided.  The key and its comment are then stored for later
+ * provided.  The key and its name as comment are then stored for later
  * retrieval by the session phase.  An increasing index is embedded in
  * the PAM variable names so this function may be called multiple times
  * for multiple keys.
@@ -233,15 +233,12 @@ auth_via_key(pam_handle_t *pamh, const char *path, const char *name,
 	/* Try to decrypt the private key with the passphrase provided.  If
 	   success, the user is authenticated. */
 
-	comment = NULL;
-	key = key_load_private_maybe(path, pass, &comment, allow_blank);
-	if (!comment && !(comment = strdup(name))) {
+	if (!(key = key_load_private_maybe(path, pass, NULL, allow_blank))) {
+		return PAM_AUTH_ERR;
+	}
+	if (!(comment = strdup(name))) {
 		pam_ssh_log(LOG_CRIT, "out of memory");
 		return PAM_SERVICE_ERR;
-	}
-	if (!key) {
-		free(comment);
-		return PAM_AUTH_ERR;
 	}
 
 	/* save the key and comment to pass to ssh-agent in the session
