@@ -18,7 +18,11 @@
 
 #include "config.h"
 
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* activate extra prototypes for glibc */
+#endif
+
+#include <stddef.h>
 
 #include <sys/types.h>
 #include <sys/socket.h> /* For CMSG_* */
@@ -137,8 +141,10 @@
 # include <tmpdir.h>
 #endif
 
-#ifdef HAVE_LIBUTIL_H
-# include <libutil.h> /* Openpty on FreeBSD at least */
+#if defined(HAVE_BSD_LIBUTIL_H)
+# include <bsd/libutil.h>
+#elif defined(HAVE_LIBUTIL_H)
+# include <libutil.h>
 #endif
 
 #if defined(KRB5) && defined(USE_AFS)
@@ -168,6 +174,17 @@
 ////
 ////#include "platform.h"
 ////#include "openbsd-compat/openbsd-compat.h"
+#include "base64.h"
+#ifndef HAVE_EXPLICIT_BZERO
+void explicit_bzero(void *p, size_t n);
+#endif
+#ifndef HAVE_TIMINGSAFE_BCMP
+int timingsafe_bcmp(const void *, const void *, size_t);
+#endif
+#ifndef HAVE_BCRYPT_PBKDF
+int bcrypt_pbkdf(const char *, size_t, const u_int8_t *, size_t, u_int8_t *, size_t, unsigned int);
+#endif
+
 ////#include "openbsd-compat/bsd-nextstep.h"
 ////
 ////#include "entropy.h"

@@ -67,10 +67,12 @@ typedef struct {
 }	AuthenticationConnection;
 
 ////int	ssh_agent_present(void);
-int     ssh_get_authentication_socket_authsocket(const char *authsocket);
-void	ssh_close_authentication_socket(int);
+////int ssh_get_authentication_socket(void);
+////int ssh_get_authentication_socket_authsocket(const char *);
+////void	ssh_close_authentication_socket(int);
 
-AuthenticationConnection *ssh_get_authentication_connection_authsocket(const char *authsocket);
+////AuthenticationConnection *ssh_get_authentication_connection(void);
+AuthenticationConnection *ssh_get_authentication_connection_authsocket(const char *);
 void	ssh_close_authentication_connection(AuthenticationConnection *);
 ////int	 ssh_get_num_identities(AuthenticationConnection *, int);
 ////Key	*ssh_get_first_identity(AuthenticationConnection *, char **, int);

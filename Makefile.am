@@ -21,22 +21,34 @@
 # LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
-# 
+#
 # $Id: Makefile.am,v 1.19 2008/05/12 18:57:12 rosenauer Exp $
 
 lib_LTLIBRARIES			= pam_ssh.la
 pam_ssh_la_LDFLAGS		= -avoid-version -module
 pam_ssh_la_LIBADD		= @LTLIBOBJS@
 pam_ssh_la_SOURCES = \
+	explicit_bzero.c \
+	base64.c base64.h \
+	timingsafe_bcmp.c \
+	blocks.c hash.c blowfish.c bcrypt_pbkdf.c blf.h \
+	ssherr.c ssherr.h \
 	misc.c misc.h \
+	digest-openssl.c \
 	atomicio.c atomicio.h authfd.c authfd.h \
 	rsa.c rsa.h \
+	sshbuf-getput-crypto.c sshbuf-getput-basic.c sshbuf.c sshbuf-misc.c sshbuf.h \
+	verify.c sc25519.c fe25519.c ge25519.c ge25519_base.data ed25519.c sc25519.h fe25519.h ge25519.h \
 	authfile.c authfile.h \
 	bufec.c bufbn.c bufaux.c buffer.c buffer.h bufaux.h \
-	cipher.c cipher.h	    \
-	acss.c cipher-acss.c acss.h \
+	poly1305.c poly1305.h \
+	chacha.c  chacha.h \
+	cipher-chachapoly.c cipher-chachapoly.h \
 	cipher-3des1.c cipher-bf1.c cipher-ctr.c  \
-	getput.h kex.h key.c key.h cleanup.c fatal.c log.c log.h    \
+	cipher.c cipher.h	\
+	getput.h kex.h key.c key.h cleanup.c fatal.c log.c log.h \
+	ssh-ed25519.c ssh-ecdsa.c ssh-dss.c ssh-rsa.c sshkey.c sshkey.h \
+	crypto_api.h \
 	pam_ssh.c rijndael.c rijndael.h xmalloc.c \
 	pam_ssh_log.c pam_ssh_log.h xmalloc.h \
 	ssh2.h ssh.h defines.h includes.h
