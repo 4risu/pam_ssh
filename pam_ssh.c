@@ -91,6 +91,7 @@
 
 #include "log.h"
 #include "key.h"
+#include "buffer.h"
 #include "authfd.h"
 #include "authfile.h"
 #include "pam_ssh_log.h"
