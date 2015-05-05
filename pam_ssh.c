@@ -187,6 +187,17 @@ ssh_cleanup(pam_handle_t *pamh __unused, void *data, int err __unused)
 }
 
 /*
+ * Reverse comparison function for key names supplied to scandir(3).
+ */
+
+static int
+keyname_compare(const struct dirent **a, const struct dirent **b)
+{
+        /* reverse alphasort (scandir(3)) */
+        return strcoll((*b)->d_name, (*a)->d_name);
+}
+
+/*
  * If the private key's passphrase is blank, only load it if the
  * *supplied* passphrase is blank and if allow_blank_passphrase is
  * set.
@@ -551,24 +562,20 @@ login_keys_selector(const struct dirent * candidate)
 	return 0;
 }
 
+/* process standard SSH keys */
 static void
-unlock_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
+unlock_standard_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
                      int allow_blank)
 {
-	char *files[] = {"id_ed25519", "id_ecdsa", "id_dsa", "id_rsa", "identity", NULL};
-	int i;
-        int n = 0;
-	char *path;
-        char *sessiondir;
-        struct dirent **keylist = NULL;
-        const char *file;
+        const char *files[] = {"id_ed25519","id_ecdsa", "id_dsa", "id_rsa", "identity", NULL};
+        char *path = NULL;
+        int i;
 
 	if (0 == pass) {
 		pam_ssh_log(LOG_DEBUG, "No preceding password.");
 		return;
 	}
 
-        /* process default keys */
 	pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.", dotdir);
 	for (i = 0; files[i]; ++i) {
 		pam_ssh_log(LOG_DEBUG, "SSH key candidate '%s'.", files[i]);
@@ -582,10 +589,26 @@ unlock_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
 		} else {
 			pam_ssh_log(LOG_DEBUG, "SSH key candidate '%s' failed.", files[i]);
 		}
-		free(path);
+		free(path); path=NULL;
+	}
+}
+
+/* process SSH keys in session directory */
+static void
+unlock_session_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
+                     int allow_blank)
+{
+        char *sessiondir = NULL;
+        struct dirent **keylist = NULL;
+        int n = 0;
+	char *path = NULL;
+        const char *file;
+
+	if (0 == pass) {
+		pam_ssh_log(LOG_DEBUG, "No preceding password.");
+		return;
 	}
 
-        /* process keys in session directory */
         if (asprintf(&sessiondir, "%s/%s", dotdir, SSH_SESSION_KEYS_DIR) == -1) {
                 pam_ssh_log(LOG_CRIT, "out of memory");
                 openpam_restore_cred(pamh);
@@ -593,7 +616,7 @@ unlock_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
         }
 
         pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.", sessiondir);
-	n = scandir(sessiondir, &keylist, &login_keys_selector, alphasort);
+	n = scandir(sessiondir, &keylist, &login_keys_selector, keyname_compare);
 	if (-1 == n) {
 		if (ENOMEM == errno) {
 			pam_ssh_log(LOG_CRIT, "out of memory");
@@ -619,18 +642,19 @@ unlock_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
 		} else {
 			pam_ssh_log(LOG_DEBUG, "SSH key candidate '%s' failed.", file);
 		}
-		free(path);
+		free(path); path=NULL;
 	}
         free(keylist);
+        free(sessiondir);
 }
 
-
+/* process SSH keys in (login) directory */
 static int
 unlock_at_least_one_key(pam_handle_t *pamh, const char *pass, const char *dotdir,
                         struct dirent **namelist, int n, int allow_blank)
 {
 	const char * file;
-	char *path;
+	char *path = NULL;
 	int result = PAM_AUTH_ERR;
 	if (0 == pass) {
 		pam_ssh_log(LOG_DEBUG, "No preceding password.");
@@ -654,7 +678,7 @@ unlock_at_least_one_key(pam_handle_t *pamh, const char *pass, const char *dotdir
 		} else {
 			pam_ssh_log(LOG_DEBUG, "SSH key candidate '%s' failed.", file);
 		}
-		free(path);
+		free(path); path=NULL;
 	}
 	return result;
 }
@@ -771,7 +795,7 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	}
 
 	namelist = NULL;
-	n = scandir(logindir, &namelist, &login_keys_selector, alphasort);
+	n = scandir(logindir, &namelist, &login_keys_selector, keyname_compare);
 	if (-1 == n) {
 		if (ENOMEM == errno) {
 			pam_ssh_log(LOG_CRIT, "out of memory");
@@ -802,13 +826,18 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	   unlock each that matches.  If none matches, fail, otherwise succeed. */
 	if (pam_test_option(&options, PAM_OPT_USE_FIRST_PASS, NULL)) {
 		pam_ssh_log(LOG_DEBUG, "Using previous password for SSH keys.");
-		/* Unlock any of the standard SSH keys with the password from the previous PAM module. */
-		unlock_keys(pamh,pass,dotdir,allow_blank_passphrase);
-		/* Fail if there are no SSH login keys. */
+		/* Unlock any of the session SSH keys with the password from the previous PAM module. */
+		unlock_session_keys(pamh,pass,dotdir,allow_blank_passphrase);
 		if (0 == n) {
-			CLEANUP_AND_RETURN(PAM_AUTH_ERR);
+        		/* Fail if there are no SSH login keys. */
+                        retval = PAM_AUTH_ERR;
 		}
-		retval = unlock_at_least_one_key(pamh, pass, logindir, namelist, n, allow_blank_passphrase);
+                else {
+                        /* Unlock the login SSH keys with the password from the previous PAM module. */
+		        retval = unlock_at_least_one_key(pamh, pass, logindir, namelist, n, allow_blank_passphrase);
+                }
+                /* Unlock any of the standard SSH keys with the password from the previous PAM module. */
+	        unlock_standard_keys(pamh,pass,dotdir,allow_blank_passphrase);
 		CLEANUP_AND_RETURN(retval);
 	}
 
@@ -816,17 +845,31 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 	   unlock each that matches. If any matches, then succeed. */
 	if (pam_test_option(&options, PAM_OPT_TRY_FIRST_PASS, NULL)) {
 		pam_ssh_log(LOG_DEBUG, "Trying previous password for SSH keys.");
-		/* Unlock any of the standard SSH keys with the password from the previous PAM module. */
-		unlock_keys(pamh,pass,dotdir,allow_blank_passphrase);
-		/* Fail if there are no SSH login keys. */
+		/* Unlock any of the session SSH keys with the password from the previous PAM module. */
+		unlock_session_keys(pamh,pass,dotdir,allow_blank_passphrase);
 		if (0 == n) {
+        		/* Unlock any of the standard SSH keys with the password from the previous PAM module. */
+	        	unlock_standard_keys(pamh,pass,dotdir,allow_blank_passphrase);
+        		/* Fail if there are no SSH login keys. */
 			CLEANUP_AND_RETURN(PAM_AUTH_ERR);
 		}
-		retval = unlock_at_least_one_key(pamh, pass, logindir, namelist, n, allow_blank_passphrase);
-		if (PAM_SUCCESS == retval) {
-			CLEANUP_AND_RETURN(PAM_SUCCESS);
-		}
+                else {
+                        /* Unlock the login SSH keys with the password from the previous PAM module. */
+		        retval = unlock_at_least_one_key(pamh, pass, logindir, namelist, n, allow_blank_passphrase);
+		        /* Unlock any of the standard SSH keys with the password from the previous PAM module. */
+		        unlock_standard_keys(pamh,pass,dotdir,allow_blank_passphrase);
+		        if (PAM_SUCCESS == retval) {
+			        CLEANUP_AND_RETURN(PAM_SUCCESS);
+		        }
+                }
 	}
+
+#if 0
+	/* Fail if there are no SSH login keys. */
+        if (0 == n) {
+	        CLEANUP_AND_RETURN(PAM_AUTH_ERR);
+	}
+#endif
 
 	/* Either no option was given, or try_first_password was given but could not
  	   use the previous password, so we need to get a specific SSH key passphrase. */
@@ -841,10 +884,12 @@ pam_sm_authenticate(pam_handle_t *pamh, int flags __unused, int argc,
 		pam_ssh_log(LOG_DEBUG, "Could not obtain passphrase.");
 		CLEANUP_AND_RETURN(retval);
 	}
-	/* Unlock any of the standard SSH keys with the password. */
-	unlock_keys(pamh, pass, dotdir, allow_blank_passphrase);
-	/* Unlock login keys with the password. */
+	/* Unlock any of the session SSH keys with the passphrase. */
+	unlock_session_keys(pamh, pass, dotdir, allow_blank_passphrase);
+	/* Unlock any of the login SSH keys with the passphrase. */
 	retval = unlock_at_least_one_key(pamh, pass, logindir, namelist, n, allow_blank_passphrase);
+	/* Unlock any of the standard SSH keys with the passphrase. */
+	unlock_standard_keys(pamh, pass, dotdir, allow_blank_passphrase);
 	CLEANUP_AND_RETURN(retval);
 }
 
