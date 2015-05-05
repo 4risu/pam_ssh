@@ -37,7 +37,7 @@
 # LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
-# 
+#
 # $Id: Makefile.am,v 1.19 2008/05/12 18:57:12 rosenauer Exp $
 
 VPATH = @srcdir@
@@ -109,9 +109,9 @@ subdir = .
 DIST_COMMON = INSTALL NEWS README AUTHORS ChangeLog \
 	$(srcdir)/Makefile.in $(srcdir)/Makefile.am \
 	$(top_srcdir)/configure $(am__configure_deps) \
-	$(srcdir)/config.h.in mkinstalldirs pam_std_option.c \
-	openpam_borrow_cred.c openpam_restore_cred.c strlcpy.c \
-	pam_get_pass.c strnvis.c depcomp COPYING TODO config.guess \
+	$(srcdir)/config.h.in mkinstalldirs strnvis.c pam_std_option.c \
+	openpam_borrow_cred.c strlcpy.c pam_get_pass.c \
+	openpam_restore_cred.c depcomp COPYING TODO config.guess \
 	config.sub install-sh missing ltmain.sh
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/acinclude.m4 \
@@ -154,11 +154,17 @@ am__uninstall_files_from_dir = { \
 am__installdirs = "$(DESTDIR)$(libdir)" "$(DESTDIR)$(man8dir)"
 LTLIBRARIES = $(lib_LTLIBRARIES)
 pam_ssh_la_DEPENDENCIES = @LTLIBOBJS@
-am_pam_ssh_la_OBJECTS = misc.lo atomicio.lo authfd.lo rsa.lo \
-	authfile.lo bufec.lo bufbn.lo bufaux.lo buffer.lo cipher.lo \
-	acss.lo cipher-acss.lo cipher-3des1.lo cipher-bf1.lo \
-	cipher-ctr.lo key.lo cleanup.lo fatal.lo log.lo pam_ssh.lo \
-	rijndael.lo xmalloc.lo pam_ssh_log.lo
+am_pam_ssh_la_OBJECTS = atomicio.lo authfd.lo authfile.lo base64.lo \
+	bcrypt_pbkdf.lo blocks.lo blowfish.lo bufaux.lo bufec.lo \
+	bufbn.lo buffer.lo chacha.lo cipher-3des1.lo cipher-bf1.lo \
+	cipher-chachapoly.lo cipher-ctr.lo cipher.lo cleanup.lo \
+	digest-openssl.lo ed25519.lo explicit_bzero.lo fatal.lo \
+	fe25519.lo ge25519.lo hash.lo key.lo log.lo misc.lo \
+	poly1305.lo rijndael.lo rsa.lo verify.lo sc25519.lo \
+	timingsafe_bcmp.lo sshbuf-getput-crypto.lo \
+	sshbuf-getput-basic.lo sshbuf.lo sshbuf-misc.lo ssh-ed25519.lo \
+	ssh-ecdsa.lo ssh-dss.lo ssh-rsa.lo sshkey.lo ssherr.lo \
+	pam_ssh.lo xmalloc.lo pam_ssh_log.lo
 pam_ssh_la_OBJECTS = $(am_pam_ssh_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -377,16 +383,30 @@ lib_LTLIBRARIES = pam_ssh.la
 pam_ssh_la_LDFLAGS = -avoid-version -module
 pam_ssh_la_LIBADD = @LTLIBOBJS@
 pam_ssh_la_SOURCES = \
-	misc.c misc.h \
 	atomicio.c atomicio.h authfd.c authfd.h \
-	rsa.c rsa.h \
 	authfile.c authfile.h \
-	bufec.c bufbn.c bufaux.c buffer.c buffer.h bufaux.h \
-	cipher.c cipher.h	    \
-	acss.c cipher-acss.c acss.h \
-	cipher-3des1.c cipher-bf1.c cipher-ctr.c  \
-	getput.h kex.h key.c key.h cleanup.c fatal.c log.c log.h    \
-	pam_ssh.c rijndael.c rijndael.h xmalloc.c \
+	base64.c base64.h \
+	bcrypt_pbkdf.c blf.h \
+	blocks.c blowfish.c bufaux.c \
+	bufec.c bufbn.c buffer.c buffer.h \
+	chacha.c chacha.h \
+	cipher-3des1.c cipher-aesctr.h cipher-bf1.c \
+	cipher-chachapoly.c cipher-chachapoly.h cipher-ctr.c \
+	cipher.c cipher.h	\
+	cleanup.c crypto_api.h \
+	digest.h digest-openssl.c \
+	ed25519.c explicit_bzero.c \
+	fatal.c fe25519.c fe25519.h ge25519_base.data ge25519.c ge25519.h \
+	hash.c kex.h key.c key.h log.c log.h \
+	misc.c misc.h \
+	poly1305.c poly1305.h \
+	rijndael.c rijndael.h rsa.c rsa.h \
+	verify.c sc25519.c sc25519.h \
+	timingsafe_bcmp.c \
+	sshbuf-getput-crypto.c sshbuf-getput-basic.c sshbuf.c sshbuf-misc.c sshbuf.h \
+	ssh-ed25519.c ssh-ecdsa.c ssh-dss.c ssh-rsa.c sshkey.c sshkey.h \
+	ssherr.c ssherr.h \
+	pam_ssh.c xmalloc.c \
 	pam_ssh_log.c pam_ssh_log.h xmalloc.h \
 	ssh2.h ssh.h defines.h includes.h
 
@@ -504,28 +524,52 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@$(DEPDIR)/pam_std_option.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@$(DEPDIR)/strlcpy.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@$(DEPDIR)/strnvis.Plo@am__quote@
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/acss.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/atomicio.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/authfd.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/authfile.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/base64.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/bcrypt_pbkdf.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/blocks.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/blowfish.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/bufaux.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/bufbn.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/bufec.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/buffer.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/chacha.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher-3des1.Plo@am__quote@
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher-acss.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher-bf1.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher-chachapoly.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher-ctr.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cipher.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cleanup.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/digest-openssl.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ed25519.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/explicit_bzero.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/fatal.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/fe25519.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ge25519.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/hash.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/key.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/log.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/misc.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pam_ssh.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pam_ssh_log.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/poly1305.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/rijndael.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/rsa.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sc25519.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ssh-dss.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ssh-ecdsa.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ssh-ed25519.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ssh-rsa.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sshbuf-getput-basic.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sshbuf-getput-crypto.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sshbuf-misc.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sshbuf.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ssherr.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sshkey.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/timingsafe_bcmp.Plo@am__quote@
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/verify.Plo@am__quote@
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/xmalloc.Plo@am__quote@
 
 .c.o:
