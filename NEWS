@@ -1,3 +1,13 @@
+Version 2.1
+===========
+
+General improvements and bugfixes
+
+* session/login/default keys lexical sort order
+* add ED25519 key support
+* updated openssh embedded code to 6.7p1
+
+
 Version 2.01
 ============
 

@@ -1,3 +1,52 @@
+Version 2.1 released
+====================
+2015-05-05  Wolfgang Rosenauer
+
+	* improvement: session/login/default lexical sort order
+		With the ed25519 new key type comes a new private key format (ssh-keygen(1),
+		options -a and -o). Among other things, this new format refines the hierarchy
+		among the keys, while `ssh-agent' provides keys in the order they have been
+		fed. On the other hand, `pam_ssh' seems not to have a clear explicit policy
+		about key ordering; except implicitly for the standard keys between
+		themselves, but they are first ranked. This patch implements a clear policy:
+		first the decrypted session keys in lexical sort order, then the decrypted
+		login keys in lexical sort order, and finally the decrypted standard keys
+		in strength order. The involved lexical order is the expected one used by
+		`run-parts' (run-parts(1)). Since `ssh-agent' keeps for each key its first
+		position (but its last comment), this policy allows to place standard keys
+		wherever wanted by setting up an appropriate link. Nonetheless, it must kept
+		in mind that `ssh-agent' places SSH1 keys before SSH2 keys. Anyway, who does
+		still use SSH1 keys nowadays ?
+	* improvement: key_load_private
+		Equivalent rearangement of key_load_private calls but
+		with at most one call and at least no call instead of
+		at most two calls and at least one call.
+		This patch is not meant to (and does not) change the
+		current nullok policy as explained in the manpage
+		pam_ssh(8) which states:
+		``Allow SSH keys with no passphrase''.
+		Having said that, the original code may not implement
+		the statement properly: the statement may suggest that
+		that SSH keys with no passphrase are accepted (or not),
+		but the code implicitly adds `provided that the passphrase
+		is the num passphrase'
+	* (slightly) refine login_keys_selector:
+		Implement better grained log messages for the file selector
+		login_keys_selector.
+	* improvement: name as comment
+		At the time of writing, aka at the OpenSSH 6.7p1-3 glorious time,
+		the OpenSSH embedded code does not provide as comment the effective key
+		comment for rsa, dsa and ecdsa keys, but a generic comment instead in the
+		form ``(r|d|ecd)rs w/o comment''. What is rather useless. It appears that
+		`ssh-add' overwrites for each key its comment with its full path. For each
+		key, it is chosen here to overwrite its comment with its basename; a kind
+		of keywork might be added later as hint.
+	* update manpage
+	* add ED25519 key support
+	* fix session key management: mislocation bug
+	* updated openssh embedded code to 6.7p1
+
+
 Version 2.01 released
 =====================
 
