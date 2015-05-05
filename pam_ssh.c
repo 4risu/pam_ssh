@@ -196,14 +196,9 @@ static Key *
 key_load_private_maybe(const char *path, const char *passphrase,
       char **commentp, int allow_blank)
 {
-        Key *key;
-
-        /* try loading the key with a blank passphrase */
-        key = key_load_private(path, "", commentp);
-        if (key)
-            return allow_blank && *passphrase == '\0' ? key : NULL;
-
-        /* the private key's passphrase isn't blank */
+        /* discard any blank passphrase load if not allowed */
+        if (*passphrase == '\0' && !allow_blank) return NULL;
+        /* otherwise load */
         return key_load_private(path, passphrase, commentp);
 }
 
