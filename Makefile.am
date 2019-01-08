@@ -53,7 +53,7 @@ pam_ssh_la_SOURCES = \
 	ssherr.c ssherr.h \
 	pam_ssh.c xmalloc.c \
 	pam_ssh_log.c pam_ssh_log.h xmalloc.h \
-	ssh2.h ssh.h defines.h includes.h
+	ssh2.h ssh.h defines.h includes.h openssl_compat.h
 libdir				= @PAMDIR@
 man_MANS			= pam_ssh.8
 AM_CFLAGS			= -Wall

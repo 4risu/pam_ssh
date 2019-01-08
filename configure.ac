@@ -227,6 +227,7 @@ AC_MSG_CHECKING([whether OpenSSL's headers match the library])
 AC_RUN_IFELSE([AC_LANG_SOURCE([[
 #include <string.h>
 #include <openssl/opensslv.h>
+#include <openssl/crypto.h>
 int main(void) { return(SSLeay() == OPENSSL_VERSION_NUMBER ? 0 : 1); }
 	]])],[
 		AC_MSG_RESULT(yes)
@@ -404,6 +405,26 @@ fi
 
 AC_SUBST([TEST_SSH_ECC])
 AC_SUBST([COMMENT_OUT_ECC])
+
+# check for OpenSSL 1.1x API functions
+AC_CHECK_FUNCS([ \
+	EVP_CIPHER_CTX_iv \
+	EVP_CIPHER_CTX_iv_noconst \
+	EVP_CIPHER_impl_ctx_size \
+	EVP_CIPHER_CTX_get_cipher_data \
+	RSA_get0_key \
+	RSA_set0_key \
+	RSA_get0_factors \
+	RSA_set0_factors \
+	RSA_get0_crt_params \
+	RSA_set0_crt_params \
+	ECDSA_SIG_set0 \
+	DSA_SIG_set0 \
+	DSA_get0_pqg \
+	DSA_set0_pqg \
+	DSA_get0_key \
+	DSA_set0_key \
+])
 
 
 saved_LIBS="$LIBS"

@@ -52,6 +52,7 @@
 #include "digest.h"
 #define SSHKEY_INTERNAL
 #include "sshkey.h"
+#include "openssl_compat.h"
 
 /* openssh private key file format */
 #define MARK_BEGIN		"-----BEGIN OPENSSH PRIVATE KEY-----\n"
@@ -493,8 +494,7 @@ sshkey_new(int type)
 	case KEY_RSA_CERT_V00:
 	case KEY_RSA_CERT:
 		if ((rsa = RSA_new()) == NULL ||
-		    (rsa->n = BN_new()) == NULL ||
-		    (rsa->e = BN_new()) == NULL) {
+		    RSA_set0_key(rsa, BN_new(), BN_new(), NULL) == 0) {
 			if (rsa != NULL)
 				RSA_free(rsa);
 			free(k);
@@ -506,10 +506,8 @@ sshkey_new(int type)
 	case KEY_DSA_CERT_V00:
 	case KEY_DSA_CERT:
 		if ((dsa = DSA_new()) == NULL ||
-		    (dsa->p = BN_new()) == NULL ||
-		    (dsa->q = BN_new()) == NULL ||
-		    (dsa->g = BN_new()) == NULL ||
-		    (dsa->pub_key = BN_new()) == NULL) {
+		    DSA_set0_pqg(dsa, BN_new(), BN_new(), BN_new()) != 1 ||
+		    DSA_set0_key(dsa, BN_new(), NULL) != 1) {
 			if (dsa != NULL)
 				DSA_free(dsa);
 			free(k);
@@ -547,26 +545,44 @@ sshkey_new(int type)
 int
 sshkey_add_private(struct sshkey *k)
 {
+	const BIGNUM *d, *p, *q, *iqmp, *dmq1, *dmp1, *priv_key;
+	BIGNUM *nd, *np, *nq, *niqmp, *ndmq1, *ndmp1, *npriv_key;
+
 	switch (k->type) {
 #ifdef WITH_OPENSSL
 	case KEY_RSA1:
 	case KEY_RSA:
 	case KEY_RSA_CERT_V00:
 	case KEY_RSA_CERT:
-#define bn_maybe_alloc_failed(p) (p == NULL && (p = BN_new()) == NULL)
-		if (bn_maybe_alloc_failed(k->rsa->d) ||
-		    bn_maybe_alloc_failed(k->rsa->iqmp) ||
-		    bn_maybe_alloc_failed(k->rsa->q) ||
-		    bn_maybe_alloc_failed(k->rsa->p) ||
-		    bn_maybe_alloc_failed(k->rsa->dmq1) ||
-		    bn_maybe_alloc_failed(k->rsa->dmp1))
-			return SSH_ERR_ALLOC_FAIL;
+#define bn_check_alloc(p, np)				\
+	if (p) {					\
+		np = NULL;				\
+	} else {					\
+		np = BN_new();				\
+		if (!np)					\
+			return SSH_ERR_ALLOC_FAIL;	\
+	}
+		RSA_get0_key(k->rsa, NULL, NULL, &d);
+		bn_check_alloc(d, nd);
+		RSA_set0_key(k->rsa, NULL, NULL, nd);
+
+		RSA_get0_crt_params(k->rsa, &dmp1, &dmq1, &iqmp);
+		bn_check_alloc(dmp1, ndmp1);
+		bn_check_alloc(dmq1, ndmq1);
+		bn_check_alloc(iqmp, niqmp);
+		RSA_set0_crt_params(k->rsa, ndmp1, ndmq1, niqmp);
+
+		RSA_get0_factors(k->rsa, &p, &q);
+		bn_check_alloc(p, np);
+		bn_check_alloc(q, nq);
+		RSA_set0_factors(k->rsa, np, nq);
 		break;
 	case KEY_DSA:
 	case KEY_DSA_CERT_V00:
 	case KEY_DSA_CERT:
-		if (bn_maybe_alloc_failed(k->dsa->priv_key))
-			return SSH_ERR_ALLOC_FAIL;
+		DSA_get0_key(k->dsa, NULL, &priv_key);
+		bn_check_alloc(priv_key, npriv_key);
+		DSA_set0_key(k->dsa, NULL, npriv_key);
 		break;
 #undef bn_maybe_alloc_failed
 	case KEY_ECDSA:
@@ -1754,6 +1770,7 @@ sshkey_from_private(const struct sshkey *k, struct sshkey **pkp)
 {
 	struct sshkey *n = NULL;
 	int ret = SSH_ERR_INTERNAL_ERROR;
+	const BIGNUM *p, *q, *g, *pub_key, *bn, *e;
 
 	if (pkp != NULL)
 		*pkp = NULL;
@@ -1765,10 +1782,10 @@ sshkey_from_private(const struct sshkey *k, struct sshkey **pkp)
 	case KEY_DSA_CERT:
 		if ((n = sshkey_new(k->type)) == NULL)
 			return SSH_ERR_ALLOC_FAIL;
-		if ((BN_copy(n->dsa->p, k->dsa->p) == NULL) ||
-		    (BN_copy(n->dsa->q, k->dsa->q) == NULL) ||
-		    (BN_copy(n->dsa->g, k->dsa->g) == NULL) ||
-		    (BN_copy(n->dsa->pub_key, k->dsa->pub_key) == NULL)) {
+		DSA_get0_pqg(k->dsa, &p, &q, &g);
+		DSA_get0_key(k->dsa, &pub_key, NULL);
+		if (DSA_set0_pqg(n->dsa, BN_dup(p), BN_dup(q), BN_dup(g)) == 0 ||
+		    DSA_set0_key(n->dsa, BN_dup(pub_key), NULL) == 0) {
 			sshkey_free(n);
 			return SSH_ERR_ALLOC_FAIL;
 		}
@@ -1797,8 +1814,8 @@ sshkey_from_private(const struct sshkey *k, struct sshkey **pkp)
 	case KEY_RSA_CERT:
 		if ((n = sshkey_new(k->type)) == NULL)
 			return SSH_ERR_ALLOC_FAIL;
-		if ((BN_copy(n->rsa->n, k->rsa->n) == NULL) ||
-		    (BN_copy(n->rsa->e, k->rsa->e) == NULL)) {
+		RSA_get0_key(k->rsa, &bn, &e, NULL);
+		if (RSA_set0_key(n->rsa, BN_dup(bn), BN_dup(e), NULL) == 0) {
 			sshkey_free(n);
 			return SSH_ERR_ALLOC_FAIL;
 		}
@@ -1976,6 +1993,7 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 #if defined(WITH_OPENSSL) && defined(OPENSSL_HAS_ECC)
 	EC_POINT *q = NULL;
 #endif /* WITH_OPENSSL && OPENSSL_HAS_ECC */
+	BIGNUM *e, *n, *p, *bq, *g, *pub_key;
 
 #ifdef DEBUG_PK /* XXX */
 	dump_base64(stderr, blob, blen);
@@ -2009,11 +2027,14 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 			ret = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		if (sshbuf_get_bignum2(b, key->rsa->e) == -1 ||
-		    sshbuf_get_bignum2(b, key->rsa->n) == -1) {
+		e = BN_new();
+		n = BN_new();
+		if (sshbuf_get_bignum2(b, e) == -1 ||
+		    sshbuf_get_bignum2(b, n) == -1) {
 			ret = SSH_ERR_INVALID_FORMAT;
 			goto out;
 		}
+		RSA_set0_key(key->rsa, n, e, NULL);
 #ifdef DEBUG_PK
 		RSA_print_fp(stderr, key->rsa, 8);
 #endif
@@ -2030,13 +2051,19 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 			ret = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		if (sshbuf_get_bignum2(b, key->dsa->p) == -1 ||
-		    sshbuf_get_bignum2(b, key->dsa->q) == -1 ||
-		    sshbuf_get_bignum2(b, key->dsa->g) == -1 ||
-		    sshbuf_get_bignum2(b, key->dsa->pub_key) == -1) {
+		p = BN_new();
+		bq = BN_new();
+		g = BN_new();
+		pub_key = BN_new();
+		if (sshbuf_get_bignum2(b, p) == -1 ||
+		    sshbuf_get_bignum2(b, bq) == -1 ||
+		    sshbuf_get_bignum2(b, g) == -1 ||
+		    sshbuf_get_bignum2(b, pub_key) == -1) {
 			ret = SSH_ERR_INVALID_FORMAT;
 			goto out;
 		}
+		DSA_set0_pqg(key->dsa, p, bq, g);
+		DSA_set0_key(key->dsa, pub_key, NULL);
 #ifdef DEBUG_PK
 		DSA_print_fp(stderr, key->dsa, 8);
 #endif
@@ -2240,6 +2267,7 @@ sshkey_demote(const struct sshkey *k, struct sshkey **dkp)
 {
 	struct sshkey *pk;
 	int ret = SSH_ERR_INTERNAL_ERROR;
+	const BIGNUM *e, *n, *p, *q, *g, *pub_key;
 
 	if (dkp != NULL)
 		*dkp = NULL;
@@ -2264,9 +2292,9 @@ sshkey_demote(const struct sshkey *k, struct sshkey **dkp)
 		/* FALLTHROUGH */
 	case KEY_RSA1:
 	case KEY_RSA:
+		RSA_get0_key(k->rsa, &n, &e, NULL);
 		if ((pk->rsa = RSA_new()) == NULL ||
-		    (pk->rsa->e = BN_dup(k->rsa->e)) == NULL ||
-		    (pk->rsa->n = BN_dup(k->rsa->n)) == NULL) {
+		    RSA_set0_key(pk->rsa, BN_dup(n), BN_dup(e), NULL) != 1) {
 			ret = SSH_ERR_ALLOC_FAIL;
 			goto fail;
 			}
@@ -2277,11 +2305,11 @@ sshkey_demote(const struct sshkey *k, struct sshkey **dkp)
 			goto fail;
 		/* FALLTHROUGH */
 	case KEY_DSA:
+		DSA_get0_pqg(k->dsa, &p, &q, &g);
+		DSA_get0_key(k->dsa, &pub_key, NULL);
 		if ((pk->dsa = DSA_new()) == NULL ||
-		    (pk->dsa->p = BN_dup(k->dsa->p)) == NULL ||
-		    (pk->dsa->q = BN_dup(k->dsa->q)) == NULL ||
-		    (pk->dsa->g = BN_dup(k->dsa->g)) == NULL ||
-		    (pk->dsa->pub_key = BN_dup(k->dsa->pub_key)) == NULL) {
+		    DSA_set0_pqg(pk->dsa, BN_dup(p), BN_dup(q), BN_dup(g)) != 1 ||
+		    DSA_set0_key(pk->dsa, BN_dup(pub_key), NULL) != 1) {
 			ret = SSH_ERR_ALLOC_FAIL;
 			goto fail;
 		}
@@ -2571,18 +2599,22 @@ int
 sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 {
 	int r = SSH_ERR_INTERNAL_ERROR;
+	const BIGNUM *n, *e, *d, *iqmp, *p, *q, *g, *pub_key, *priv_key;
 
 	if ((r = sshbuf_put_cstring(b, sshkey_ssh_name(key))) != 0)
 		goto out;
 	switch (key->type) {
 #ifdef WITH_OPENSSL
 	case KEY_RSA:
-		if ((r = sshbuf_put_bignum2(b, key->rsa->n)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->rsa->e)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->rsa->d)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->rsa->iqmp)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->rsa->p)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->rsa->q)) != 0)
+		RSA_get0_key(key->rsa, &n, &e, &d);
+		RSA_get0_crt_params(key->rsa, NULL, NULL, &iqmp);
+		RSA_get0_factors(key->rsa, &p, &q);
+		if ((r = sshbuf_put_bignum2(b, n)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, e)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, d)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, iqmp)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, p)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, q)) != 0)
 			goto out;
 		break;
 	case KEY_RSA_CERT_V00:
@@ -2591,19 +2623,24 @@ sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 			r = SSH_ERR_INVALID_ARGUMENT;
 			goto out;
 		}
+		RSA_get0_key(key->rsa, NULL, NULL, &d);
+		RSA_get0_crt_params(key->rsa, NULL, NULL, &iqmp);
+		RSA_get0_factors(key->rsa, &p, &q);
 		if ((r = sshbuf_put_stringb(b, key->cert->certblob)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->rsa->d)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->rsa->iqmp)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->rsa->p)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->rsa->q)) != 0)
+		    (r = sshbuf_put_bignum2(b, d)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, iqmp)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, p)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, q)) != 0)
 			goto out;
 		break;
 	case KEY_DSA:
-		if ((r = sshbuf_put_bignum2(b, key->dsa->p)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->dsa->q)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->dsa->g)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->dsa->pub_key)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->dsa->priv_key)) != 0)
+		DSA_get0_pqg(key->dsa, &p, &q, &g);
+		DSA_get0_key(key->dsa, &pub_key, &priv_key);
+		if ((r = sshbuf_put_bignum2(b, p)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, q)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, g)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, pub_key)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, priv_key)) != 0)
 			goto out;
 		break;
 	case KEY_DSA_CERT_V00:
@@ -2612,8 +2649,9 @@ sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 			r = SSH_ERR_INVALID_ARGUMENT;
 			goto out;
 		}
+		DSA_get0_key(key->dsa, NULL, &priv_key);
 		if ((r = sshbuf_put_stringb(b, key->cert->certblob)) != 0 ||
-		    (r = sshbuf_put_bignum2(b, key->dsa->priv_key)) != 0)
+		    (r = sshbuf_put_bignum2(b, priv_key)) != 0)
 			goto out;
 		break;
 # ifdef OPENSSL_HAS_ECC
@@ -2679,6 +2717,7 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 #ifdef WITH_OPENSSL
 	BIGNUM *exponent = NULL;
 #endif /* WITH_OPENSSL */
+	BIGNUM *n, *e, *d, *iqmp, *p, *q, *g, *pub_key, *priv_key;
 
 	if (kp != NULL)
 		*kp = NULL;
@@ -2692,20 +2731,29 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 			r = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		if ((r = sshbuf_get_bignum2(buf, k->dsa->p)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->dsa->q)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->dsa->g)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->dsa->pub_key)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->dsa->priv_key)) != 0)
+		p = BN_new();
+		q = BN_new();
+		g = BN_new();
+		pub_key = BN_new();
+		priv_key = BN_new();
+		if ((r = sshbuf_get_bignum2(buf, p)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, q)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, g)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, pub_key)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, priv_key)) != 0)
 			goto out;
+		DSA_set0_pqg(k->dsa, p, q, g);
+		DSA_set0_key(k->dsa, pub_key, priv_key);
 		break;
 	case KEY_DSA_CERT_V00:
 	case KEY_DSA_CERT:
+		priv_key = BN_new();
 		if ((r = sshbuf_get_string_direct(buf, &cert, &len)) != 0 ||
 		    (r = sshkey_from_blob(cert, len, &k)) != 0 ||
 		    (r = sshkey_add_private(k)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->dsa->priv_key)) != 0)
+		    (r = sshbuf_get_bignum2(buf, priv_key)) != 0)
 			goto out;
+		DSA_set0_key(k->dsa, NULL, priv_key);
 		break;
 # ifdef OPENSSL_HAS_ECC
 	case KEY_ECDSA:
@@ -2765,26 +2813,42 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 			r = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		if ((r = sshbuf_get_bignum2(buf, k->rsa->n)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->rsa->e)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->rsa->d)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->rsa->iqmp)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->rsa->p)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->rsa->q)) != 0 ||
+		n = BN_new();
+		e = BN_new();
+		d = BN_new();
+		iqmp = BN_new();
+		p = BN_new();
+		q = BN_new();
+		if ((r = sshbuf_get_bignum2(buf, n)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, e)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, d)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, iqmp)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, p)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, q)) != 0 ||
 		    (r = rsa_generate_additional_parameters(k->rsa)) != 0)
 			goto out;
+		RSA_set0_key(k->rsa, n, e, d);
+		RSA_set0_crt_params(k->rsa, NULL, NULL, iqmp);
+		RSA_set0_factors(k->rsa, p, q);
 		break;
 	case KEY_RSA_CERT_V00:
 	case KEY_RSA_CERT:
+		d = BN_new();
+		iqmp = BN_new();
+		p = BN_new();
+		q = BN_new();
 		if ((r = sshbuf_get_string_direct(buf, &cert, &len)) != 0 ||
 		    (r = sshkey_from_blob(cert, len, &k)) != 0 ||
 		    (r = sshkey_add_private(k)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, k->rsa->d) != 0) ||
-		    (r = sshbuf_get_bignum2(buf, k->rsa->iqmp) != 0) ||
-		    (r = sshbuf_get_bignum2(buf, k->rsa->p) != 0) ||
-		    (r = sshbuf_get_bignum2(buf, k->rsa->q) != 0) ||
+		    (r = sshbuf_get_bignum2(buf, d) != 0) ||
+		    (r = sshbuf_get_bignum2(buf, iqmp) != 0) ||
+		    (r = sshbuf_get_bignum2(buf, p) != 0) ||
+		    (r = sshbuf_get_bignum2(buf, q) != 0) ||
 		    (r = rsa_generate_additional_parameters(k->rsa)) != 0)
 			goto out;
+		RSA_set0_key(k->rsa, NULL, NULL, d);
+		RSA_set0_crt_params(k->rsa, NULL, NULL, iqmp);
+		RSA_set0_factors(k->rsa, p, q);
 		break;
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
@@ -3608,6 +3672,7 @@ sshkey_parse_public_rsa1_fileblob(struct sshbuf *blob,
 	int r;
 	struct sshkey *pub = NULL;
 	struct sshbuf *copy = NULL;
+	BIGNUM *n, *e;
 
 	if (keyp != NULL)
 		*keyp = NULL;
@@ -3637,10 +3702,13 @@ sshkey_parse_public_rsa1_fileblob(struct sshbuf *blob,
 		goto out;
 
 	/* Read the public key from the buffer. */
+	n = BN_new();
+	e = BN_new();
 	if ((pub = sshkey_new(KEY_RSA1)) == NULL ||
-	    (r = sshbuf_get_bignum1(copy, pub->rsa->n)) != 0 ||
-	    (r = sshbuf_get_bignum1(copy, pub->rsa->e)) != 0)
+	    (r = sshbuf_get_bignum1(copy, n)) != 0 ||
+	    (r = sshbuf_get_bignum1(copy, e)) != 0)
 		goto out;
+	RSA_set0_key(pub->rsa, n, e, NULL);
 
 	/* Finally, the comment */
 	if ((r = sshbuf_get_string(copy, (u_char**)commentp, NULL)) != 0)
@@ -3677,6 +3745,7 @@ sshkey_parse_private_rsa1(struct sshbuf *blob, const char *passphrase,
 	struct sshcipher_ctx ciphercontext;
 	const struct sshcipher *cipher;
 	struct sshkey *prv = NULL;
+	BIGNUM *n, *e, *d, *p, *q, *iqmp;
 
 	*keyp = NULL;
 	if (commentp != NULL)
@@ -3711,11 +3780,14 @@ sshkey_parse_private_rsa1(struct sshbuf *blob, const char *passphrase,
 		goto out;
 
 	/* Read the public key and comment from the buffer. */
+	n = BN_new();
+	e = BN_new();
 	if ((r = sshbuf_get_u32(copy, NULL)) != 0 ||	/* key bits */
-	    (r = sshbuf_get_bignum1(copy, prv->rsa->n)) != 0 ||
-	    (r = sshbuf_get_bignum1(copy, prv->rsa->e)) != 0 ||
+	    (r = sshbuf_get_bignum1(copy, n)) != 0 ||
+	    (r = sshbuf_get_bignum1(copy, e)) != 0 ||
 	    (r = sshbuf_get_cstring(copy, &comment, NULL)) != 0)
 		goto out;
+	RSA_set0_key(prv->rsa, n, e, NULL);
 
 	/* Check that it is a supported cipher. */
 	cipher = cipher_by_number(cipher_type);
@@ -3748,11 +3820,18 @@ sshkey_parse_private_rsa1(struct sshbuf *blob, const char *passphrase,
 	}
 
 	/* Read the rest of the private key. */
-	if ((r = sshbuf_get_bignum1(decrypted, prv->rsa->d)) != 0 ||
-	    (r = sshbuf_get_bignum1(decrypted, prv->rsa->iqmp)) != 0 ||
-	    (r = sshbuf_get_bignum1(decrypted, prv->rsa->q)) != 0 ||
-	    (r = sshbuf_get_bignum1(decrypted, prv->rsa->p)) != 0)
+	d = BN_new();
+	iqmp = BN_new();
+	q = BN_new();
+	p = BN_new();
+	if ((r = sshbuf_get_bignum1(decrypted, d)) != 0 ||
+	    (r = sshbuf_get_bignum1(decrypted, iqmp)) != 0 ||
+	    (r = sshbuf_get_bignum1(decrypted, q)) != 0 ||
+	    (r = sshbuf_get_bignum1(decrypted, p)) != 0)
 		goto out;
+	RSA_set0_key(prv->rsa, NULL, NULL, d);
+	RSA_set0_crt_params(prv->rsa, NULL, NULL, iqmp);
+	RSA_set0_factors(prv->rsa, p, q);
 
 	/* calculate p-1 and q-1 */
 	if ((r = rsa_generate_additional_parameters(prv->rsa)) != 0)
@@ -3814,7 +3893,7 @@ sshkey_parse_private_pem_fileblob(struct sshbuf *blob, int type,
 		r = SSH_ERR_KEY_WRONG_PASSPHRASE;
 		goto out;
 	}
-	if (pk->type == EVP_PKEY_RSA &&
+	if (EVP_PKEY_id(pk) == EVP_PKEY_RSA &&
 	    (type == KEY_UNSPEC || type == KEY_RSA)) {
 		if ((prv = sshkey_new(KEY_UNSPEC)) == NULL) {
 			r = SSH_ERR_ALLOC_FAIL;
@@ -3830,7 +3909,7 @@ sshkey_parse_private_pem_fileblob(struct sshbuf *blob, int type,
 			r = SSH_ERR_LIBCRYPTO_ERROR;
 			goto out;
 		}
-	} else if (pk->type == EVP_PKEY_DSA &&
+	} else if (EVP_PKEY_id(pk) == EVP_PKEY_DSA &&
 	    (type == KEY_UNSPEC || type == KEY_DSA)) {
 		if ((prv = sshkey_new(KEY_UNSPEC)) == NULL) {
 			r = SSH_ERR_ALLOC_FAIL;
@@ -3843,7 +3922,7 @@ sshkey_parse_private_pem_fileblob(struct sshbuf *blob, int type,
 		DSA_print_fp(stderr, prv->dsa, 8);
 #endif
 #ifdef OPENSSL_HAS_ECC
-	} else if (pk->type == EVP_PKEY_EC &&
+	} else if (EVP_PKEY_id(pk) == EVP_PKEY_EC &&
 	    (type == KEY_UNSPEC || type == KEY_ECDSA)) {
 		if ((prv = sshkey_new(KEY_UNSPEC)) == NULL) {
 			r = SSH_ERR_ALLOC_FAIL;

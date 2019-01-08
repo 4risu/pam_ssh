@@ -548,14 +548,19 @@ ssh_agent_sign(AuthenticationConnection *auth,
 static void
 ssh_encode_identity_rsa1(Buffer *b, RSA *key, const char *comment)
 {
-	buffer_put_int(b, BN_num_bits(key->n));
-	buffer_put_bignum(b, key->n);
-	buffer_put_bignum(b, key->e);
-	buffer_put_bignum(b, key->d);
+	const BIGNUM *n, *e, *d, *iqmp, *p, *q;
+
+	buffer_put_int(b, RSA_bits(key));
+	RSA_get0_key(key, &n, &e, &d);
+	buffer_put_bignum(b, n);
+	buffer_put_bignum(b, e);
+	buffer_put_bignum(b, d);
 	/* To keep within the protocol: p < q for ssh. in SSL p > q */
-	buffer_put_bignum(b, key->iqmp);	/* ssh key->u */
-	buffer_put_bignum(b, key->q);	/* ssh key->p, SSL key->q */
-	buffer_put_bignum(b, key->p);	/* ssh key->q, SSL key->p */
+	RSA_get0_crt_params(key, NULL, NULL, &iqmp);
+	buffer_put_bignum(b, iqmp);	/* ssh key->u */
+	RSA_get0_factors(key, &p, &q);
+	buffer_put_bignum(b, q);	/* ssh key->p, SSL key->q */
+	buffer_put_bignum(b, p);	/* ssh key->q, SSL key->p */
 	buffer_put_cstring(b, comment);
 }
 #endif

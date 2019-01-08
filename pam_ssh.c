@@ -107,6 +107,7 @@
 #if !HAVE_PAM_GET_PASS
 # include "pam_get_pass.h"
 #endif
+#include "openssl_compat.h"
 
 #if !defined(__unused)
 # define __unused
