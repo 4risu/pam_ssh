@@ -35,7 +35,7 @@ pam_ssh_la_SOURCES = \
 	blocks.c blowfish.c bufaux.c \
 	bufec.c bufbn.c buffer.c buffer.h \
 	chacha.c chacha.h \
-	cipher-3des1.c cipher-aesctr.h cipher-bf1.c \
+	cipher-aesctr.h \
 	cipher-chachapoly.c cipher-chachapoly.h cipher-ctr.c \
 	cipher.c cipher.h	\
 	cleanup.c crypto_api.h \

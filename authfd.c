@@ -408,19 +408,6 @@ ssh_get_next_identity(AuthenticationConnection *auth, char **comment, int versio
 	 * error if the packet is too short or contains corrupt data.
 	 */
 	switch (version) {
-#ifdef WITH_SSH1
-	case 1:
-		key = key_new(KEY_RSA1);
-		bits = buffer_get_int(&auth->identities);
-		buffer_get_bignum(&auth->identities, key->rsa->e);
-		buffer_get_bignum(&auth->identities, key->rsa->n);
-		*comment = buffer_get_string(&auth->identities, NULL);
-		keybits = BN_num_bits(key->rsa->n);
-		if (keybits < 0 || bits != (u_int)keybits)
-			logit("Warning: identity keysize mismatch: actual %d, announced %u",
-			    BN_num_bits(key->rsa->n), bits);
-		break;
-#endif
 	case 2:
 		blob = buffer_get_string(&auth->identities, &blen);
 		*comment = buffer_get_string(&auth->identities, NULL);
@@ -544,27 +531,6 @@ ssh_agent_sign(AuthenticationConnection *auth,
 
 /* Encode key for a message to the agent. */
 
-#ifdef WITH_SSH1
-static void
-ssh_encode_identity_rsa1(Buffer *b, RSA *key, const char *comment)
-{
-	const BIGNUM *n, *e, *d, *iqmp, *p, *q;
-
-	buffer_put_int(b, RSA_bits(key));
-	RSA_get0_key(key, &n, &e, &d);
-	buffer_put_bignum(b, n);
-	buffer_put_bignum(b, e);
-	buffer_put_bignum(b, d);
-	/* To keep within the protocol: p < q for ssh. in SSL p > q */
-	RSA_get0_crt_params(key, NULL, NULL, &iqmp);
-	buffer_put_bignum(b, iqmp);	/* ssh key->u */
-	RSA_get0_factors(key, &p, &q);
-	buffer_put_bignum(b, q);	/* ssh key->p, SSL key->q */
-	buffer_put_bignum(b, p);	/* ssh key->q, SSL key->p */
-	buffer_put_cstring(b, comment);
-}
-#endif
-
 static void
 ssh_encode_identity_ssh2(Buffer *b, Key *key, const char *comment)
 {
@@ -587,15 +553,6 @@ ssh_add_identity_constrained(AuthenticationConnection *auth, Key *key,
 	buffer_init(&msg);
 
 	switch (key->type) {
-#ifdef WITH_SSH1
-	case KEY_RSA1:
-		type = constrained ?
-		    SSH_AGENTC_ADD_RSA_ID_CONSTRAINED :
-		    SSH_AGENTC_ADD_RSA_IDENTITY;
-		buffer_put_char(&msg, type);
-		ssh_encode_identity_rsa1(&msg, key->rsa, comment);
-		break;
-#endif
 #ifdef WITH_OPENSSL
 	case KEY_RSA:
 	case KEY_RSA_CERT:
@@ -651,14 +608,6 @@ ssh_remove_identity(AuthenticationConnection *auth, Key *key)
 
 	buffer_init(&msg);
 
-#ifdef WITH_SSH1
-	if (key->type == KEY_RSA1) {
-		buffer_put_char(&msg, SSH_AGENTC_REMOVE_RSA_IDENTITY);
-		buffer_put_int(&msg, BN_num_bits(key->rsa->n));
-		buffer_put_bignum(&msg, key->rsa->e);
-		buffer_put_bignum(&msg, key->rsa->n);
-	} else
-#endif
 	if (key->type != KEY_UNSPEC) {
 		key_to_blob(key, &blob, &blen);
 		buffer_put_char(&msg, SSH2_AGENTC_REMOVE_IDENTITY);

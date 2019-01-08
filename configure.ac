@@ -219,7 +219,6 @@ fi
 # Imported from OpenSSH 6.7p1's configure.ac
 ## XXX make --without-openssl work
 AC_DEFINE_UNQUOTED([WITH_OPENSSL], [1], [use libcrypto for cryptography])
-AC_DEFINE_UNQUOTED([WITH_SSH1], [1], [include SSH protocol version 1 support])
 
 # Extra OpenSSL stuff (stolen from OpenSSH 6.0p1's configure.ac)
 ## Sanity check OpenSSL headers
