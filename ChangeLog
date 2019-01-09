@@ -1,3 +1,13 @@
+Version 2.2 released
+====================
+2019-01-09  Wolfgang Rosenauer
+
+	* compatibility: build now supports openssl 1.1 and should stay compatible for now
+		with version 1.0 (contribution by Phil Sutter)
+	* compatibility: refresh autoconf toolchain
+	* cleanup: drop support for SSH1 and RSA1 protocols (contribution by Phil Sutter)
+
+
 Version 2.1 released
 ====================
 2015-05-05  Wolfgang Rosenauer

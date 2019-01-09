@@ -1,3 +1,12 @@
+Version 2.2
+===========
+
+Compatibility
+
+* support openssl 1.1 while trying to stay compatible with 1.0)
+* removed SHA1 and SSH1 support
+
+
 Version 2.1
 ===========
 
