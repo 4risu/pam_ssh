@@ -568,7 +568,7 @@ static void
 unlock_standard_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
                      int allow_blank)
 {
-        const char *files[] = {"id_ed25519","id_ecdsa", "id_dsa", "id_rsa", "identity", NULL};
+        const char *files[] = {"id_ed25519","id_ecdsa", "id_dsa", "id_rsa", NULL};
         char *path = NULL;
         int i;
 

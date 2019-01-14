@@ -53,9 +53,8 @@ to
   ...
 
 By thus adding ssh-auth after common-auth, ssh-auth can use the user's
-password to decrypt the user's traditional SSH keys (identity, id_rsa,
-or id_dsa).  This is effectively what is achieved by the default
-configuration /usr/share/pam-configs/ssh, see pam-auth-update(8).
+password to decrypt the user's traditional SSH keys (id_rsa, id_dsa,
+id_ecdsa, or id_ed25519).
 
 
 Another way to use pam_ssh is to instead change the above
