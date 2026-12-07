@@ -29,7 +29,7 @@ dnl
 AC_DEFUN([AC_CHECK_PAM], 
 [
     AC_ARG_WITH(pam-dir,
-    AC_HELP_STRING(--with-pam-dir=dir,
+    AS_HELP_STRING(--with-pam-dir=dir,
         [Where to put pam module [[LIBDIR/security]]]),
     [
         case "$withval" in

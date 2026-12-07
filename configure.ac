@@ -30,9 +30,8 @@ AC_INIT([pam_ssh],[2.3],[ajk@ajk.name])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_SRCDIR([pam_ssh.c])
 AC_CANONICAL_TARGET([])
-AM_DISABLE_STATIC
-AM_INIT_AUTOMAKE(pam_ssh, 2.3)
-AM_PROG_LIBTOOL
+AM_INIT_AUTOMAKE
+LT_INIT([disable-static])
 AC_SUBST(LIBTOOL_DEPS)
 
 dnl Checks for programs.
@@ -439,7 +438,6 @@ LIBS="$saved_LIBS"
 
 dnl Checks for header files.
 
-AC_HEADER_STDC
 AC_HEADER_SYS_WAIT
 AC_CHECK_HEADERS([ \
 	stdlib.h \

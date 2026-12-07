@@ -1,56 +1,56 @@
 /* config.h.in.  Generated from configure.ac by autoheader.  */
 
-/* Define to 1 if you have the `b64_ntop' function. */
+/* Define to 1 if you have the 'b64_ntop' function. */
 #undef HAVE_B64_NTOP
 
-/* Define to 1 if you have the `b64_pton' function. */
+/* Define to 1 if you have the 'b64_pton' function. */
 #undef HAVE_B64_PTON
 
-/* Define to 1 if you have the `bcrypt_pbkdf' function. */
+/* Define to 1 if you have the 'bcrypt_pbkdf' function. */
 #undef HAVE_BCRYPT_PBKDF
 
-/* Define to 1 if you have the declaration of `openpam_borrow_cred', and to 0
+/* Define to 1 if you have the declaration of 'openpam_borrow_cred', and to 0
    if you don't. */
 #undef HAVE_DECL_OPENPAM_BORROW_CRED
 
-/* Define to 1 if you have the declaration of `openpam_restore_cred', and to 0
+/* Define to 1 if you have the declaration of 'openpam_restore_cred', and to 0
    if you don't. */
 #undef HAVE_DECL_OPENPAM_RESTORE_CRED
 
 /* Define to 1 if you have the <dlfcn.h> header file. */
 #undef HAVE_DLFCN_H
 
-/* Define to 1 if you have the `DSA_get0_key' function. */
+/* Define to 1 if you have the 'DSA_get0_key' function. */
 #undef HAVE_DSA_GET0_KEY
 
-/* Define to 1 if you have the `DSA_get0_pqg' function. */
+/* Define to 1 if you have the 'DSA_get0_pqg' function. */
 #undef HAVE_DSA_GET0_PQG
 
-/* Define to 1 if you have the `DSA_set0_key' function. */
+/* Define to 1 if you have the 'DSA_set0_key' function. */
 #undef HAVE_DSA_SET0_KEY
 
-/* Define to 1 if you have the `DSA_set0_pqg' function. */
+/* Define to 1 if you have the 'DSA_set0_pqg' function. */
 #undef HAVE_DSA_SET0_PQG
 
-/* Define to 1 if you have the `DSA_SIG_set0' function. */
+/* Define to 1 if you have the 'DSA_SIG_set0' function. */
 #undef HAVE_DSA_SIG_SET0
 
-/* Define to 1 if you have the `ECDSA_SIG_set0' function. */
+/* Define to 1 if you have the 'ECDSA_SIG_set0' function. */
 #undef HAVE_ECDSA_SIG_SET0
 
-/* Define to 1 if you have the `EVP_CIPHER_CTX_get_cipher_data' function. */
+/* Define to 1 if you have the 'EVP_CIPHER_CTX_get_cipher_data' function. */
 #undef HAVE_EVP_CIPHER_CTX_GET_CIPHER_DATA
 
-/* Define to 1 if you have the `EVP_CIPHER_CTX_iv' function. */
+/* Define to 1 if you have the 'EVP_CIPHER_CTX_iv' function. */
 #undef HAVE_EVP_CIPHER_CTX_IV
 
-/* Define to 1 if you have the `EVP_CIPHER_CTX_iv_noconst' function. */
+/* Define to 1 if you have the 'EVP_CIPHER_CTX_iv_noconst' function. */
 #undef HAVE_EVP_CIPHER_CTX_IV_NOCONST
 
-/* Define to 1 if you have the `EVP_CIPHER_impl_ctx_size' function. */
+/* Define to 1 if you have the 'EVP_CIPHER_impl_ctx_size' function. */
 #undef HAVE_EVP_CIPHER_IMPL_CTX_SIZE
 
-/* Define to 1 if you have the `explicit_bzero' function. */
+/* Define to 1 if you have the 'explicit_bzero' function. */
 #undef HAVE_EXPLICIT_BZERO
 
 /* Define to 1 if you have the <inttypes.h> header file. */
@@ -59,25 +59,22 @@
 /* Define if system has libiaf that supports set_id */
 #undef HAVE_LIBIAF
 
-/* Define to 1 if you have the `memmove' function. */
+/* Define to 1 if you have the 'memmove' function. */
 #undef HAVE_MEMMOVE
 
-/* Define to 1 if you have the <memory.h> header file. */
-#undef HAVE_MEMORY_H
-
-/* Define to 1 if you have the `memset' function. */
+/* Define to 1 if you have the 'memset' function. */
 #undef HAVE_MEMSET
 
-/* Define to 1 if you have the `memset_s' function. */
+/* Define to 1 if you have the 'memset_s' function. */
 #undef HAVE_MEMSET_S
 
 /* Define if we have OpenPAM */
 #undef HAVE_OPENPAM
 
-/* Define to 1 if you have the `openpam_borrow_cred' function. */
+/* Define to 1 if you have the 'openpam_borrow_cred' function. */
 #undef HAVE_OPENPAM_BORROW_CRED
 
-/* Define to 1 if you have the `openpam_restore_cred' function. */
+/* Define to 1 if you have the 'openpam_restore_cred' function. */
 #undef HAVE_OPENPAM_RESTORE_CRED
 
 /* Define if we have OpenSSL */
@@ -104,29 +101,32 @@
 /* Define to 1 if you have the <poll.h> header file. */
 #undef HAVE_POLL_H
 
-/* Define to 1 if you have the `RSA_get0_crt_params' function. */
+/* Define to 1 if you have the 'RSA_get0_crt_params' function. */
 #undef HAVE_RSA_GET0_CRT_PARAMS
 
-/* Define to 1 if you have the `RSA_get0_factors' function. */
+/* Define to 1 if you have the 'RSA_get0_factors' function. */
 #undef HAVE_RSA_GET0_FACTORS
 
-/* Define to 1 if you have the `RSA_get0_key' function. */
+/* Define to 1 if you have the 'RSA_get0_key' function. */
 #undef HAVE_RSA_GET0_KEY
 
-/* Define to 1 if you have the `RSA_set0_crt_params' function. */
+/* Define to 1 if you have the 'RSA_set0_crt_params' function. */
 #undef HAVE_RSA_SET0_CRT_PARAMS
 
-/* Define to 1 if you have the `RSA_set0_factors' function. */
+/* Define to 1 if you have the 'RSA_set0_factors' function. */
 #undef HAVE_RSA_SET0_FACTORS
 
-/* Define to 1 if you have the `RSA_set0_key' function. */
+/* Define to 1 if you have the 'RSA_set0_key' function. */
 #undef HAVE_RSA_SET0_KEY
 
-/* Define to 1 if you have the `set_id' function. */
+/* Define to 1 if you have the 'set_id' function. */
 #undef HAVE_SET_ID
 
 /* Define to 1 if you have the <stdint.h> header file. */
 #undef HAVE_STDINT_H
+
+/* Define to 1 if you have the <stdio.h> header file. */
+#undef HAVE_STDIO_H
 
 /* Define to 1 if you have the <stdlib.h> header file. */
 #undef HAVE_STDLIB_H
@@ -137,10 +137,10 @@
 /* Define to 1 if you have the <string.h> header file. */
 #undef HAVE_STRING_H
 
-/* Define to 1 if you have the `strlcpy' function. */
+/* Define to 1 if you have the 'strlcpy' function. */
 #undef HAVE_STRLCPY
 
-/* Define to 1 if you have the `strnvis' function. */
+/* Define to 1 if you have the 'strnvis' function. */
 #undef HAVE_STRNVIS
 
 /* Define to 1 if you have the <sys/poll.h> header file. */
@@ -155,16 +155,16 @@
 /* Define to 1 if you have <sys/wait.h> that is POSIX.1 compatible. */
 #undef HAVE_SYS_WAIT_H
 
-/* Define to 1 if you have the `timingsafe_bcmp' function. */
+/* Define to 1 if you have the 'timingsafe_bcmp' function. */
 #undef HAVE_TIMINGSAFE_BCMP
 
 /* Define to 1 if you have the <unistd.h> header file. */
 #undef HAVE_UNISTD_H
 
-/* Define to 1 if you have the `__b64_ntop' function. */
+/* Define to 1 if you have the '__b64_ntop' function. */
 #undef HAVE___B64_NTOP
 
-/* Define to 1 if you have the `__b64_pton' function. */
+/* Define to 1 if you have the '__b64_pton' function. */
 #undef HAVE___B64_PTON
 
 /* Define to the sub-directory where libtool stores uninstalled libraries. */
@@ -215,7 +215,9 @@
 /* */
 #undef SSH_AGENT_GROUP_NAME
 
-/* Define to 1 if you have the ANSI C header files. */
+/* Define to 1 if all of the C89 standard headers exist (not just the ones
+   required in a freestanding environment). This macro is provided for
+   backward compatibility; new code need not use it. */
 #undef STDC_HEADERS
 
 /* Version number of package */
@@ -224,20 +226,20 @@
 /* use libcrypto for cryptography */
 #undef WITH_OPENSSL
 
-/* Define to empty if `const' does not conform to ANSI C. */
+/* Define to empty if 'const' does not conform to ANSI C. */
 #undef const
 
-/* Define to `int' if <sys/types.h> doesn't define. */
+/* Define as 'int' if <sys/types.h> doesn't define. */
 #undef gid_t
 
-/* Define to `long int' if <sys/types.h> does not define. */
+/* Define to 'long int' if <sys/types.h> does not define. */
 #undef off_t
 
-/* Define to `int' if <sys/types.h> does not define. */
+/* Define as a signed integer type capable of holding a process identifier. */
 #undef pid_t
 
-/* Define to `unsigned int' if <sys/types.h> does not define. */
+/* Define as 'unsigned int' if <stddef.h> doesn't define. */
 #undef size_t
 
-/* Define to `int' if <sys/types.h> doesn't define. */
+/* Define as 'int' if <sys/types.h> doesn't define. */
 #undef uid_t
