@@ -316,7 +316,8 @@ cipher_init(struct sshcipher_ctx *cc, const struct sshcipher *cipher,
 	return SSH_ERR_INVALID_ARGUMENT;
 #else
 	type = (*cipher->evptype)();
-	cc->evp = EVP_CIPHER_CTX_new();
+	if ((cc->evp = EVP_CIPHER_CTX_new()) == NULL)
+		return SSH_ERR_ALLOC_FAIL;
 	if (EVP_CipherInit(cc->evp, type, NULL, (u_char *)iv,
 	    (do_encrypt == CIPHER_ENCRYPT)) == 0) {
 		ret = SSH_ERR_LIBCRYPTO_ERROR;
@@ -355,7 +356,8 @@ cipher_init(struct sshcipher_ctx *cc, const struct sshcipher *cipher,
 		if (ret != 1) {
 			ret = SSH_ERR_LIBCRYPTO_ERROR;
  bad:
-			EVP_CIPHER_CTX_cleanup(cc->evp);
+			EVP_CIPHER_CTX_free(cc->evp);
+			cc->evp = NULL;
 			return ret;
 		}
 	}
@@ -461,8 +463,10 @@ cipher_cleanup(struct sshcipher_ctx *cc)
 	else if ((cc->cipher->flags & CFLAG_AESCTR) != 0)
 		explicit_bzero(&cc->ac_ctx, sizeof(cc->ac_ctx));
 #ifdef WITH_OPENSSL
-	else if (EVP_CIPHER_CTX_cleanup(cc->evp) == 0)
-		return SSH_ERR_LIBCRYPTO_ERROR;
+	else {
+		EVP_CIPHER_CTX_free(cc->evp);
+		cc->evp = NULL;
+	}
 #endif
 	return 0;
 }
