@@ -36,26 +36,26 @@ wrong passphrase k_rsa3072_pem: load: incorrect passphrase supplied to decrypt p
 ser k_rsa3072_pkcs8: ok ssh-rsa a70eae49a1cf16f60732be469333a468fc4b2ed0d288d77af23f79ac6624bf59
 wrong passphrase k_rsa3072_pkcs8: load: incorrect passphrase supplied to decrypt private key
 verify k_dsa_pem.sig: verify: ok
-verify k_ecdsa256_pem.sig: verify: unexpected internal error
-verify k_ecdsa384_pem.sig: verify: unexpected internal error
-verify k_ecdsa521_pem.sig: verify: unexpected internal error
+verify k_ecdsa256_pem.sig: verify: ok
+verify k_ecdsa384_pem.sig: verify: ok
+verify k_ecdsa521_pem.sig: verify: ok
 verify k_rsa2048_pem.sig: verify: ok
 verify k_rsa3072_pem.sig: verify: ok
 verify k_dsa_pem.badsig: verify: incorrect signature
-verify k_ecdsa256_pem.badsig: verify: unexpected internal error
-verify k_ecdsa384_pem.badsig: verify: unexpected internal error
-verify k_ecdsa521_pem.badsig: verify: unexpected internal error
+verify k_ecdsa256_pem.badsig: verify: incorrect signature
+verify k_ecdsa384_pem.badsig: verify: incorrect signature
+verify k_ecdsa521_pem.badsig: verify: incorrect signature
 verify k_rsa2048_pem.badsig: verify: incorrect signature
 verify k_rsa3072_pem.badsig: verify: incorrect signature
-blob cert_ecdsa256_on_ecdsa384.blob: from_blob: unexpected internal error
-blob cert_ecdsa256_on_ed25519.blob: from_blob: unexpected internal error
-blob cert_ecdsa256_on_rsa3072.blob: from_blob: unexpected internal error
-blob cert_ecdsa384_on_ecdsa384.blob: from_blob: unexpected internal error
-blob cert_ecdsa384_on_ed25519.blob: from_blob: unexpected internal error
-blob cert_ecdsa384_on_rsa3072.blob: from_blob: unexpected internal error
-blob cert_ecdsa521_on_ecdsa384.blob: from_blob: unexpected internal error
-blob cert_ecdsa521_on_ed25519.blob: from_blob: unexpected internal error
-blob cert_ecdsa521_on_rsa3072.blob: from_blob: unexpected internal error
+blob cert_ecdsa256_on_ecdsa384.blob: ok ecdsa-sha2-nistp384-cert-v01@openssh.com
+blob cert_ecdsa256_on_ed25519.blob: ok ssh-ed25519-cert-v01@openssh.com
+blob cert_ecdsa256_on_rsa3072.blob: ok ssh-rsa-cert-v01@openssh.com
+blob cert_ecdsa384_on_ecdsa384.blob: ok ecdsa-sha2-nistp384-cert-v01@openssh.com
+blob cert_ecdsa384_on_ed25519.blob: ok ssh-ed25519-cert-v01@openssh.com
+blob cert_ecdsa384_on_rsa3072.blob: ok ssh-rsa-cert-v01@openssh.com
+blob cert_ecdsa521_on_ecdsa384.blob: ok ecdsa-sha2-nistp384-cert-v01@openssh.com
+blob cert_ecdsa521_on_ed25519.blob: ok ssh-ed25519-cert-v01@openssh.com
+blob cert_ecdsa521_on_rsa3072.blob: ok ssh-rsa-cert-v01@openssh.com
 blob cert_ed25519_on_ecdsa384.blob: ok ecdsa-sha2-nistp384-cert-v01@openssh.com
 blob cert_ed25519_on_ed25519.blob: ok ssh-ed25519-cert-v01@openssh.com
 blob cert_ed25519_on_rsa3072.blob: ok ssh-rsa-cert-v01@openssh.com
@@ -82,15 +82,15 @@ blob pub_rsa2048_pkcs8.blob: ok ssh-rsa
 blob pub_rsa3072_openssh.blob: ok ssh-rsa
 blob pub_rsa3072_pem.blob: ok ssh-rsa
 blob pub_rsa3072_pkcs8.blob: ok ssh-rsa
-blob cert_ecdsa256_on_ecdsa384.badblob: from_blob: unexpected internal error
-blob cert_ecdsa256_on_ed25519.badblob: from_blob: unexpected internal error
-blob cert_ecdsa256_on_rsa3072.badblob: from_blob: unexpected internal error
-blob cert_ecdsa384_on_ecdsa384.badblob: from_blob: unexpected internal error
-blob cert_ecdsa384_on_ed25519.badblob: from_blob: unexpected internal error
-blob cert_ecdsa384_on_rsa3072.badblob: from_blob: unexpected internal error
-blob cert_ecdsa521_on_ecdsa384.badblob: from_blob: unexpected internal error
-blob cert_ecdsa521_on_ed25519.badblob: from_blob: unexpected internal error
-blob cert_ecdsa521_on_rsa3072.badblob: from_blob: unexpected internal error
+blob cert_ecdsa256_on_ecdsa384.badblob: from_blob: incorrect signature
+blob cert_ecdsa256_on_ed25519.badblob: from_blob: incorrect signature
+blob cert_ecdsa256_on_rsa3072.badblob: from_blob: incorrect signature
+blob cert_ecdsa384_on_ecdsa384.badblob: from_blob: incorrect signature
+blob cert_ecdsa384_on_ed25519.badblob: from_blob: incorrect signature
+blob cert_ecdsa384_on_rsa3072.badblob: from_blob: incorrect signature
+blob cert_ecdsa521_on_ecdsa384.badblob: from_blob: incorrect signature
+blob cert_ecdsa521_on_ed25519.badblob: from_blob: incorrect signature
+blob cert_ecdsa521_on_rsa3072.badblob: from_blob: incorrect signature
 blob cert_ed25519_on_ecdsa384.badblob: from_blob: incorrect signature
 blob cert_ed25519_on_ed25519.badblob: from_blob: incorrect signature
 blob cert_ed25519_on_rsa3072.badblob: from_blob: incorrect signature
