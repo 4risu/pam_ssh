@@ -18,6 +18,14 @@
 
 #include "config.h"
 
+/*
+ * OpenBSD's bounds-checking attribute; other compilers ignore it with a
+ * warning. defines.h, which has this fallback in OpenSSH, is not used here.
+ */
+#if !defined(HAVE_ATTRIBUTE__BOUNDED__) && !defined(__bounded__)
+# define __bounded__(x, y, z)
+#endif
+
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* activate extra prototypes for glibc */
 #endif

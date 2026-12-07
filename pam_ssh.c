@@ -142,10 +142,10 @@ static struct opttab other_options[] = {
 /* global variable to enable debug logging */
 int log_debug = 0;
 
-char *
+const char *
 opt_arg(const char *arg)
 {
-	char *retval;
+	const char *retval;
 
 	if (!(retval = strchr(arg, '=')))
 		return retval;
@@ -471,8 +471,9 @@ read_write_agent_env(pam_handle_t *pamh,
 
 		/* parse environment definitions */
 
-		if (env_write >= 0)
-			write(env_write, env_string, strlen(env_string));
+		if (env_write >= 0 &&
+		    write(env_write, env_string, strlen(env_string)) == -1)
+			pam_ssh_log(LOG_ERR, "write agent environment: %m");
 		if (!(env_value = strchr(env_string, '=')) ||
 		    !(env_end = strchr(env_value, ';')))
 			continue;
@@ -1130,7 +1131,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	}
 
 	unlink(per_session);	/* remove cruft */
-	link(per_agent, per_session);
+	if (link(per_agent, per_session) == -1)
+		pam_ssh_log(LOG_ERR, "link %s: %m", per_session);
 
 	openpam_restore_cred(pamh);
 	return PAM_SUCCESS;
