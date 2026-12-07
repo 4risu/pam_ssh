@@ -925,6 +925,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	int attempt;      /* No. of attempt to contact agent */
 	const char *user;               /* username */
 	struct options options;         /* PAM options */
+	struct stat sb;                 /* to check for existing .ssh */
 
 #if HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
 	memset(&options, 0, sizeof options);
@@ -974,7 +975,7 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 		openpam_restore_cred(pamh);
 		return PAM_SERVICE_ERR;
 	}
-	if ((access(dotdir,F_OK)) == -1) {
+	if (stat(dotdir, &sb) == -1) {
 		pam_ssh_log(LOG_DEBUG, "inexistent configuration directory");
 		free(dotdir);
 		openpam_restore_cred(pamh);
