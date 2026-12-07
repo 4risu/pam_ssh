@@ -1,0 +1,102 @@
+ser k_dsa_openssh_plain: ok ssh-dss c92271a8618f9691dc16a03365adbf67ed2d8cfc37f1b9e94d5b53d0c7bcf583
+ser k_dsa_pem: ok ssh-dss c92271a8618f9691dc16a03365adbf67ed2d8cfc37f1b9e94d5b53d0c7bcf583
+wrong passphrase k_dsa_pem: load: incorrect passphrase supplied to decrypt private key
+ser k_dsa_pkcs8: ok ssh-dss c92271a8618f9691dc16a03365adbf67ed2d8cfc37f1b9e94d5b53d0c7bcf583
+wrong passphrase k_dsa_pkcs8: load: incorrect passphrase supplied to decrypt private key
+ser k_ecdsa256_openssh: ok ecdsa-sha2-nistp256 7c2d938051eb2243a32fdf4b5f14c5b6fa3791e093370220c7ccb6f34a306dee
+wrong passphrase k_ecdsa256_openssh: load: incorrect passphrase supplied to decrypt private key
+ser k_ecdsa256_pem: ok ecdsa-sha2-nistp256 5972af0865bbf130890841d7d7e0405db5a85b37887c60d188ffe06af17e5ee4
+wrong passphrase k_ecdsa256_pem: load: incorrect passphrase supplied to decrypt private key
+ser k_ecdsa256_pkcs8: ok ecdsa-sha2-nistp256 7840bd5ca49258cf33cbe9fa062a230cf6c04243acd01dd66fe1d9c027db2417
+wrong passphrase k_ecdsa256_pkcs8: load: incorrect passphrase supplied to decrypt private key
+ser k_ecdsa384_openssh: ok ecdsa-sha2-nistp384 4c07f35ff4ede9d29c26856dd16a6c487949709f5908866ec0f9b1d2e21b3902
+wrong passphrase k_ecdsa384_openssh: load: incorrect passphrase supplied to decrypt private key
+ser k_ecdsa384_pem: ok ecdsa-sha2-nistp384 0f30d40888e89fb6b3f11cf331aa7f9b688be44dc58b66004baec5d8d5dd43ad
+wrong passphrase k_ecdsa384_pem: load: incorrect passphrase supplied to decrypt private key
+ser k_ecdsa384_pkcs8: ok ecdsa-sha2-nistp384 3393fa444d6637ed1a284769e356c28d060589cf80f94ca57a89bf9b9a1619a7
+wrong passphrase k_ecdsa384_pkcs8: load: incorrect passphrase supplied to decrypt private key
+ser k_ecdsa521_openssh: ok ecdsa-sha2-nistp521 bb8f183d1cb401aae4e54e61eee0f60107abaa203686f7446f57db100cb00d78
+wrong passphrase k_ecdsa521_openssh: load: incorrect passphrase supplied to decrypt private key
+ser k_ecdsa521_pem: ok ecdsa-sha2-nistp521 97b68b6bb818df65295b298c9ae3daf6cd5a9dd677ff7184377cbd9ce29ffc0d
+wrong passphrase k_ecdsa521_pem: load: incorrect passphrase supplied to decrypt private key
+ser k_ecdsa521_pkcs8: ok ecdsa-sha2-nistp521 5bde56877ffb2ff758f59249e7815d73573ddccaa67f082591cf5d505c37c11c
+wrong passphrase k_ecdsa521_pkcs8: load: incorrect passphrase supplied to decrypt private key
+ser k_ed25519_openssh: ok ssh-ed25519 a603c746cbf312e1b1812f05fa30f5186da36afc475793911889af11fbe7c230
+wrong passphrase k_ed25519_openssh: load: incorrect passphrase supplied to decrypt private key
+ser k_rsa2048_openssh: ok ssh-rsa 97276c67b9995383fe9310d9be58599d73be0e0614ad43b7e2aefde2136ecab2
+wrong passphrase k_rsa2048_openssh: load: incorrect passphrase supplied to decrypt private key
+ser k_rsa2048_pem: ok ssh-rsa 7a10e1759d979e1f88189a1655fc14eb23dfc62da033f8f6e00a813b9d151fdb
+wrong passphrase k_rsa2048_pem: load: incorrect passphrase supplied to decrypt private key
+ser k_rsa2048_pkcs8: ok ssh-rsa 76b4916eda0683f02987338973e9e7e793a6500fd2c33ad40ffa167c64da2903
+wrong passphrase k_rsa2048_pkcs8: load: incorrect passphrase supplied to decrypt private key
+ser k_rsa3072_openssh: ok ssh-rsa 6c88e3bb6a3f1c9fd2f30eb2ef34324fe3cc7cf504aac06fc06118ef0d007db1
+wrong passphrase k_rsa3072_openssh: load: incorrect passphrase supplied to decrypt private key
+ser k_rsa3072_pem: ok ssh-rsa c02878a99edeaa1d6a911aab35a89b37ea30d3968d673c173d559682908d51da
+wrong passphrase k_rsa3072_pem: load: incorrect passphrase supplied to decrypt private key
+ser k_rsa3072_pkcs8: ok ssh-rsa a70eae49a1cf16f60732be469333a468fc4b2ed0d288d77af23f79ac6624bf59
+wrong passphrase k_rsa3072_pkcs8: load: incorrect passphrase supplied to decrypt private key
+verify k_dsa_pem.sig: verify: ok
+verify k_ecdsa256_pem.sig: verify: unexpected internal error
+verify k_ecdsa384_pem.sig: verify: unexpected internal error
+verify k_ecdsa521_pem.sig: verify: unexpected internal error
+verify k_rsa2048_pem.sig: verify: ok
+verify k_rsa3072_pem.sig: verify: ok
+verify k_dsa_pem.badsig: verify: incorrect signature
+verify k_ecdsa256_pem.badsig: verify: unexpected internal error
+verify k_ecdsa384_pem.badsig: verify: unexpected internal error
+verify k_ecdsa521_pem.badsig: verify: unexpected internal error
+verify k_rsa2048_pem.badsig: verify: error in libcrypto
+verify k_rsa3072_pem.badsig: verify: error in libcrypto
+blob cert_ecdsa256_on_ecdsa384.blob: from_blob: unexpected internal error
+blob cert_ecdsa256_on_ed25519.blob: from_blob: unexpected internal error
+blob cert_ecdsa256_on_rsa3072.blob: from_blob: unexpected internal error
+blob cert_ecdsa384_on_ecdsa384.blob: from_blob: unexpected internal error
+blob cert_ecdsa384_on_ed25519.blob: from_blob: unexpected internal error
+blob cert_ecdsa384_on_rsa3072.blob: from_blob: unexpected internal error
+blob cert_ecdsa521_on_ecdsa384.blob: from_blob: unexpected internal error
+blob cert_ecdsa521_on_ed25519.blob: from_blob: unexpected internal error
+blob cert_ecdsa521_on_rsa3072.blob: from_blob: unexpected internal error
+blob cert_ed25519_on_ecdsa384.blob: ok ecdsa-sha2-nistp384-cert-v01@openssh.com
+blob cert_ed25519_on_ed25519.blob: ok ssh-ed25519-cert-v01@openssh.com
+blob cert_ed25519_on_rsa3072.blob: ok ssh-rsa-cert-v01@openssh.com
+blob cert_rsa2048_rsa-sha2-512_on_ecdsa384.blob: from_blob: key type does not match
+blob cert_rsa2048_rsa-sha2-512_on_ed25519.blob: from_blob: key type does not match
+blob cert_rsa2048_rsa-sha2-512_on_rsa3072.blob: from_blob: key type does not match
+blob cert_rsa2048_ssh-rsa_on_ecdsa384.blob: ok ecdsa-sha2-nistp384-cert-v01@openssh.com
+blob cert_rsa2048_ssh-rsa_on_ed25519.blob: ok ssh-ed25519-cert-v01@openssh.com
+blob cert_rsa2048_ssh-rsa_on_rsa3072.blob: ok ssh-rsa-cert-v01@openssh.com
+blob pub_dsa.blob: ok ssh-dss
+blob pub_ecdsa256_openssh.blob: ok ecdsa-sha2-nistp256
+blob pub_ecdsa256_pem.blob: ok ecdsa-sha2-nistp256
+blob pub_ecdsa256_pkcs8.blob: ok ecdsa-sha2-nistp256
+blob pub_ecdsa384_openssh.blob: ok ecdsa-sha2-nistp384
+blob pub_ecdsa384_pem.blob: ok ecdsa-sha2-nistp384
+blob pub_ecdsa384_pkcs8.blob: ok ecdsa-sha2-nistp384
+blob pub_ecdsa521_openssh.blob: ok ecdsa-sha2-nistp521
+blob pub_ecdsa521_pem.blob: ok ecdsa-sha2-nistp521
+blob pub_ecdsa521_pkcs8.blob: ok ecdsa-sha2-nistp521
+blob pub_ed25519_openssh.blob: ok ssh-ed25519
+blob pub_rsa2048_openssh.blob: ok ssh-rsa
+blob pub_rsa2048_pem.blob: ok ssh-rsa
+blob pub_rsa2048_pkcs8.blob: ok ssh-rsa
+blob pub_rsa3072_openssh.blob: ok ssh-rsa
+blob pub_rsa3072_pem.blob: ok ssh-rsa
+blob pub_rsa3072_pkcs8.blob: ok ssh-rsa
+blob cert_ecdsa256_on_ecdsa384.badblob: from_blob: unexpected internal error
+blob cert_ecdsa256_on_ed25519.badblob: from_blob: unexpected internal error
+blob cert_ecdsa256_on_rsa3072.badblob: from_blob: unexpected internal error
+blob cert_ecdsa384_on_ecdsa384.badblob: from_blob: unexpected internal error
+blob cert_ecdsa384_on_ed25519.badblob: from_blob: unexpected internal error
+blob cert_ecdsa384_on_rsa3072.badblob: from_blob: unexpected internal error
+blob cert_ecdsa521_on_ecdsa384.badblob: from_blob: unexpected internal error
+blob cert_ecdsa521_on_ed25519.badblob: from_blob: unexpected internal error
+blob cert_ecdsa521_on_rsa3072.badblob: from_blob: unexpected internal error
+blob cert_ed25519_on_ecdsa384.badblob: from_blob: incorrect signature
+blob cert_ed25519_on_ed25519.badblob: from_blob: incorrect signature
+blob cert_ed25519_on_rsa3072.badblob: from_blob: incorrect signature
+blob cert_rsa2048_rsa-sha2-512_on_ecdsa384.badblob: from_blob: key type does not match
+blob cert_rsa2048_rsa-sha2-512_on_ed25519.badblob: from_blob: key type does not match
+blob cert_rsa2048_rsa-sha2-512_on_rsa3072.badblob: from_blob: key type does not match
+blob cert_rsa2048_ssh-rsa_on_ecdsa384.badblob: from_blob: error in libcrypto
+blob cert_rsa2048_ssh-rsa_on_ed25519.badblob: from_blob: error in libcrypto
+blob cert_rsa2048_ssh-rsa_on_rsa3072.badblob: from_blob: error in libcrypto

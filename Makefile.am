@@ -26,8 +26,12 @@
 
 lib_LTLIBRARIES			= pam_ssh.la
 pam_ssh_la_LDFLAGS		= -avoid-version -module
-pam_ssh_la_LIBADD		= @LTLIBOBJS@
-pam_ssh_la_SOURCES = \
+pam_ssh_la_LIBADD		= libpamssh.la
+pam_ssh_la_SOURCES		= pam_ssh.c
+# everything but the PAM entry points, so that the tests can link it too
+noinst_LTLIBRARIES		= libpamssh.la
+libpamssh_la_LIBADD		= @LTLIBOBJS@
+libpamssh_la_SOURCES = \
 	atomicio.c atomicio.h authfd.c authfd.h \
 	authfile.c authfile.h \
 	base64.c base64.h \
@@ -51,17 +55,34 @@ pam_ssh_la_SOURCES = \
 	sshbuf-getput-crypto.c sshbuf-getput-basic.c sshbuf.c sshbuf-misc.c sshbuf.h \
 	ssh-ed25519.c ssh-ecdsa.c ssh-dss.c ssh-rsa.c sshkey.c sshkey.h \
 	ssherr.c ssherr.h \
-	pam_ssh.c xmalloc.c \
+	xmalloc.c \
 	pam_ssh_log.c pam_ssh_log.h xmalloc.h \
 	ssh2.h ssh.h defines.h includes.h openssl_compat.h
 libdir				= @PAMDIR@
 man_MANS			= pam_ssh.8
 AM_CFLAGS			= -Wall
 AUTOMAKE_OPTIONS		= dist-bzip2 dist-xz
-EXTRA_pam_ssh_la_SOURCES	= openpam_cred.h pam_opttab.h pam_option.h \
+EXTRA_libpamssh_la_SOURCES	= openpam_cred.h pam_opttab.h pam_option.h \
 				  pam_get_pass.h strlcpy.h strnvis.h
 EXTRA_DIST			= $(man_MANS) bootstrap.sh pam_ssh.spec pam.conf.example \
-				  pam_test.c
+				  pam_test.c $(TESTS) tests/gen-fixtures.py \
+				  tests/keys.expected tests/fixtures
+
+# make check
+check_PROGRAMS			= tests/keytest
+tests_keytest_LDADD		= libpamssh.la
+if HAVE_PAM_START_CONFDIR
+check_PROGRAMS			+= tests/pamtest
+tests_pamtest_LDADD		= -lpam
+endif
+TESTS				= tests/keys.sh tests/agent.sh tests/pam.sh
+AM_TESTS_ENVIRONMENT		= KEYTEST=$(abs_builddir)/tests/keytest \
+				  PAMTEST=$(abs_builddir)/tests/pamtest \
+				  PAM_SSH_MODULE=$(abs_builddir)/.libs/pam_ssh.so; \
+				  export KEYTEST PAMTEST PAM_SSH_MODULE;
+CLEANFILES			= tests/keys.out
+# install the module below distcheck's staging prefix, not into /lib/security
+AM_DISTCHECK_CONFIGURE_FLAGS	= --with-pam-dir=$$dc_install_base/lib/security
 LIBTOOL_DEPS			= @LIBTOOL_DEPS@
 
 libtool: $(LIBTOOL_DEPS)

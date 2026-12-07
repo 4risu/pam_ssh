@@ -638,6 +638,8 @@ ac_header_c_list=
 ac_subst_vars='am__EXEEXT_FALSE
 am__EXEEXT_TRUE
 LTLIBOBJS
+HAVE_PAM_START_CONFDIR_FALSE
+HAVE_PAM_START_CONFDIR_TRUE
 PAMDIR
 CPP
 LIBOBJS
@@ -16497,6 +16499,63 @@ rm -rf conftest*
 
 
 
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for pam_start_confdir in -lpam" >&5
+printf %s "checking for pam_start_confdir in -lpam... " >&6; }
+if test ${ac_cv_lib_pam_pam_start_confdir+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) ac_check_lib_save_LIBS=$LIBS
+LIBS="-lpam  $LIBS"
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+/* Override any GCC internal prototype to avoid an error.
+   Use char because int might match the return type of a GCC
+   builtin and then its argument prototype would still apply.
+   The 'extern "C"' is for builds by C++ compilers;
+   although this is not generally supported in C code supporting it here
+   has little cost and some practical benefit (sr 110532).  */
+#ifdef __cplusplus
+extern "C"
+#endif
+char pam_start_confdir (void);
+int
+main (void)
+{
+return pam_start_confdir ();
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  ac_cv_lib_pam_pam_start_confdir=yes
+else case e in #(
+  e) ac_cv_lib_pam_pam_start_confdir=no ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+LIBS=$ac_check_lib_save_LIBS ;;
+esac
+fi
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_pam_pam_start_confdir" >&5
+printf '%s\n' "$ac_cv_lib_pam_pam_start_confdir" >&6; }
+if test "x$ac_cv_lib_pam_pam_start_confdir" = xyes
+then :
+  have_pam_start_confdir=yes
+fi
+
+ if test "x$have_pam_start_confdir" = xyes; then
+  HAVE_PAM_START_CONFDIR_TRUE=
+  HAVE_PAM_START_CONFDIR_FALSE='#'
+else
+  HAVE_PAM_START_CONFDIR_TRUE='#'
+  HAVE_PAM_START_CONFDIR_FALSE=
+fi
+
+
 ac_config_files="$ac_config_files Makefile"
 
 
@@ -16606,6 +16665,10 @@ Usually this means the macro was only invoked conditionally." "$LINENO" 5
 fi
 if test -z "${am__fastdepCC_TRUE}" && test -z "${am__fastdepCC_FALSE}"; then
   as_fn_error $? "conditional \"am__fastdepCC\" was never defined.
+Usually this means the macro was only invoked conditionally." "$LINENO" 5
+fi
+if test -z "${HAVE_PAM_START_CONFDIR_TRUE}" && test -z "${HAVE_PAM_START_CONFDIR_FALSE}"; then
+  as_fn_error $? "conditional \"HAVE_PAM_START_CONFDIR\" was never defined.
 Usually this means the macro was only invoked conditionally." "$LINENO" 5
 fi
 

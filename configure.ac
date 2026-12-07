@@ -30,7 +30,7 @@ AC_INIT([pam_ssh],[2.3],[ajk@ajk.name])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_SRCDIR([pam_ssh.c])
 AC_CANONICAL_TARGET([])
-AM_INIT_AUTOMAKE
+AM_INIT_AUTOMAKE([subdir-objects])
 LT_INIT([disable-static])
 AC_SUBST(LIBTOOL_DEPS)
 
@@ -461,6 +461,11 @@ AC_CHECK_FUNCS([timingsafe_bcmp])
 AC_CHECK_FUNCS([bcrypt_pbkdf])
 AC_REPLACE_FUNCS([strlcpy strnvis])
 AC_CHECK_PAM
+
+dnl make check runs the module through pam_start_confdir() (Linux-PAM 1.4)
+AC_CHECK_LIB([pam], [pam_start_confdir], [have_pam_start_confdir=yes])
+AM_CONDITIONAL([HAVE_PAM_START_CONFDIR],
+    [test "x$have_pam_start_confdir" = xyes])
 
 AC_CONFIG_FILES([Makefile])
 AC_SUBST(LTLIBOBJS)
