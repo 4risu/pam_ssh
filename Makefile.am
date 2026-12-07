@@ -49,7 +49,7 @@ libpamssh_la_SOURCES = \
 	hash.c kex.h key.c key.h log.c log.h \
 	misc.c misc.h \
 	poly1305.c poly1305.h \
-	rijndael.c rijndael.h rsa.c rsa.h \
+	rijndael.c rijndael.h \
 	verify.c sc25519.c sc25519.h \
 	timingsafe_bcmp.c \
 	sshbuf-getput-crypto.c sshbuf-getput-basic.c sshbuf.c sshbuf-misc.c sshbuf.h \

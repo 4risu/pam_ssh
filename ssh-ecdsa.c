@@ -41,6 +41,7 @@
 #include "ssherr.h"
 #include "digest.h"
 #define SSHKEY_INTERNAL
+#define SSHKEY_INTERNAL
 #include "sshkey.h"
 #include "openssl_compat.h"
 
@@ -124,9 +125,11 @@ ssh_ecdsa_verify(const struct sshkey *key,
 	int ret = SSH_ERR_INTERNAL_ERROR;
 	struct sshbuf *b = NULL, *sigbuf = NULL;
 	char *ktype = NULL;
-	BIGNUM *r, *s;
+	BIGNUM *r = NULL, *s = NULL;
+	u_char *der = NULL;
+	int derlen;
 
-	if (key == NULL || key->ecdsa == NULL ||
+	if (key == NULL || key->pkey == NULL ||
 	    sshkey_type_plain(key->type) != KEY_ECDSA)
 		return SSH_ERR_INVALID_ARGUMENT;
 
@@ -156,23 +159,34 @@ ssh_ecdsa_verify(const struct sshkey *key,
 		ret = SSH_ERR_ALLOC_FAIL;
 		goto out;
 	}
-	r = BN_new();
-	s = BN_new();
+	if ((r = BN_new()) == NULL || (s = BN_new()) == NULL) {
+		ret = SSH_ERR_ALLOC_FAIL;
+		goto out;
+	}
 	if (sshbuf_get_bignum2(sigbuf, r) != 0 ||
 	    sshbuf_get_bignum2(sigbuf, s) != 0) {
 		ret = SSH_ERR_INVALID_FORMAT;
 		goto out;
 	}
-	ECDSA_SIG_set0(sig, r, s);
+	if (ECDSA_SIG_set0(sig, r, s) != 1) {
+		ret = SSH_ERR_LIBCRYPTO_ERROR;
+		goto out;
+	}
+	r = s = NULL;	/* owned by sig */
 	if (sshbuf_len(sigbuf) != 0) {
 		ret = SSH_ERR_UNEXPECTED_TRAILING_DATA;
+		goto out;
+	}
+	/* OpenSSL verifies the DER form */
+	if ((derlen = i2d_ECDSA_SIG(sig, &der)) <= 0) {
+		ret = SSH_ERR_LIBCRYPTO_ERROR;
 		goto out;
 	}
 	if ((ret = ssh_digest_memory(hash_alg, data, datalen,
 	    digest, sizeof(digest))) != 0)
 		goto out;
 
-	switch (ECDSA_do_verify(digest, dlen, sig, key->ecdsa)) {
+	switch (pkey_verify_digest(key->pkey, der, derlen, digest, dlen)) {
 	case 1:
 		ret = 0;
 		break;
@@ -192,6 +206,9 @@ ssh_ecdsa_verify(const struct sshkey *key,
 		sshbuf_free(b);
 	if (sig != NULL)
 		ECDSA_SIG_free(sig);
+	BN_free(r);
+	BN_free(s);
+	OPENSSL_free(der);
 	free(ktype);
 	return ret;
 }

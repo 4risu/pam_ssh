@@ -53,7 +53,6 @@
 
 #include "xmalloc.h"
 #include "ssh.h"
-#include "rsa.h"
 #include "buffer.h"
 #include "key.h"
 #include "authfd.h"

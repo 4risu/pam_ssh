@@ -33,6 +33,9 @@
 #include <openssl/evp.h>
 #include <openssl/err.h>
 #include <openssl/pem.h>
+#include <openssl/core_names.h>
+#include <openssl/param_build.h>
+#include <openssl/objects.h>
 
 #include "crypto_api.h"
 
@@ -47,7 +50,6 @@
 #include "ssherr.h"
 #include "misc.h"
 #include "sshbuf.h"
-#include "rsa.h"
 #include "cipher.h"
 #include "digest.h"
 #define SSHKEY_INTERNAL
@@ -465,22 +467,322 @@ cert_new(void)
 	return cert;
 }
 
+#ifdef WITH_OPENSSL
+/*
+ * RSA, DSA and ECDSA keys are held as EVP_PKEY. These build one from the
+ * numbers of the SSH formats and take the numbers out again.
+ */
+
+/*
+ * Build a key of OpenSSL key type "type" from the parameters in bld.
+ * Push private numbers as BN_secure_new() BIGNUMs: OSSL_PARAM_BLD keeps
+ * those in a separate block that OSSL_PARAM_free() clears.
+ * (OSSL_PARAM_clear_free(), which clears everything, needs OpenSSL 4.)
+ */
+static int
+pkey_fromdata(const char *type, int selection, OSSL_PARAM_BLD *bld,
+    EVP_PKEY **pkeyp)
+{
+	OSSL_PARAM *params = NULL;
+	EVP_PKEY_CTX *ctx = NULL;
+	EVP_PKEY *pkey = NULL;
+	int r = SSH_ERR_LIBCRYPTO_ERROR;
+
+	*pkeyp = NULL;
+	if ((params = OSSL_PARAM_BLD_to_param(bld)) == NULL ||
+	    (ctx = EVP_PKEY_CTX_new_from_name(NULL, type, NULL)) == NULL ||
+	    EVP_PKEY_fromdata_init(ctx) != 1 ||
+	    EVP_PKEY_fromdata(ctx, &pkey, selection, params) != 1)
+		goto out;
+	*pkeyp = pkey;
+	r = 0;
+ out:
+	EVP_PKEY_CTX_free(ctx);
+	/* private numbers are secure BIGNUMs, whose copies this wipes */
+	OSSL_PARAM_free(params);
+	return r;
+}
+
+/* Get the number "name" of a key; the caller frees *bnp. */
+static int
+pkey_get_bn(const EVP_PKEY *pkey, const char *name, BIGNUM **bnp)
+{
+	*bnp = NULL;
+	if (pkey == NULL || EVP_PKEY_get_bn_param(pkey, name, bnp) != 1)
+		return SSH_ERR_LIBCRYPTO_ERROR;
+	return 0;
+}
+
+/*
+ * RSA key from n and e and, for a private key, d, iqmp, p and q, the
+ * numbers OpenSSH stores (iqmp is q^-1 mod p). The CRT exponents
+ * d mod (p-1) and d mod (q-1) are not stored and are computed here.
+ */
+static int
+rsa_pkey(const BIGNUM *n, const BIGNUM *e, const BIGNUM *d,
+    const BIGNUM *iqmp, const BIGNUM *p, const BIGNUM *q, EVP_PKEY **pkeyp)
+{
+	OSSL_PARAM_BLD *bld = NULL;
+	BN_CTX *ctx = NULL;
+	BIGNUM *aux = NULL, *dmp1 = NULL, *dmq1 = NULL;
+	int r = SSH_ERR_LIBCRYPTO_ERROR;
+
+	*pkeyp = NULL;
+	if (n == NULL || e == NULL ||
+	    (d != NULL && (iqmp == NULL || p == NULL || q == NULL)))
+		return SSH_ERR_INVALID_ARGUMENT;
+	if ((bld = OSSL_PARAM_BLD_new()) == NULL)
+		return SSH_ERR_ALLOC_FAIL;
+	if (OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_N, n) != 1 ||
+	    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_E, e) != 1)
+		goto out;
+	if (d != NULL) {
+		if ((ctx = BN_CTX_new()) == NULL ||
+		    (aux = BN_secure_new()) == NULL ||
+		    (dmp1 = BN_secure_new()) == NULL ||
+		    (dmq1 = BN_secure_new()) == NULL) {
+			r = SSH_ERR_ALLOC_FAIL;
+			goto out;
+		}
+		BN_set_flags(aux, BN_FLG_CONSTTIME);
+		if (BN_sub(aux, p, BN_value_one()) != 1 ||
+		    BN_mod(dmp1, d, aux, ctx) != 1 ||
+		    BN_sub(aux, q, BN_value_one()) != 1 ||
+		    BN_mod(dmq1, d, aux, ctx) != 1 ||
+		    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_RSA_D, d) != 1 ||
+		    OSSL_PARAM_BLD_push_BN(bld,
+		    OSSL_PKEY_PARAM_RSA_FACTOR1, p) != 1 ||
+		    OSSL_PARAM_BLD_push_BN(bld,
+		    OSSL_PKEY_PARAM_RSA_FACTOR2, q) != 1 ||
+		    OSSL_PARAM_BLD_push_BN(bld,
+		    OSSL_PKEY_PARAM_RSA_EXPONENT1, dmp1) != 1 ||
+		    OSSL_PARAM_BLD_push_BN(bld,
+		    OSSL_PKEY_PARAM_RSA_EXPONENT2, dmq1) != 1 ||
+		    OSSL_PARAM_BLD_push_BN(bld,
+		    OSSL_PKEY_PARAM_RSA_COEFFICIENT1, iqmp) != 1)
+			goto out;
+	}
+	r = pkey_fromdata("RSA",
+	    d != NULL ? EVP_PKEY_KEYPAIR : EVP_PKEY_PUBLIC_KEY, bld, pkeyp);
+ out:
+	OSSL_PARAM_BLD_free(bld);
+	BN_CTX_free(ctx);
+	BN_clear_free(aux);
+	BN_clear_free(dmp1);
+	BN_clear_free(dmq1);
+	return r;
+}
+
+/* DSA key from p, q, g and the public key; priv is NULL for a public key. */
+static int
+dsa_pkey(const BIGNUM *p, const BIGNUM *q, const BIGNUM *g,
+    const BIGNUM *pub, const BIGNUM *priv, EVP_PKEY **pkeyp)
+{
+	OSSL_PARAM_BLD *bld;
+	int r = SSH_ERR_LIBCRYPTO_ERROR;
+
+	*pkeyp = NULL;
+	if ((bld = OSSL_PARAM_BLD_new()) == NULL)
+		return SSH_ERR_ALLOC_FAIL;
+	if (OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_FFC_P, p) != 1 ||
+	    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_FFC_Q, q) != 1 ||
+	    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_FFC_G, g) != 1 ||
+	    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_PUB_KEY, pub) != 1 ||
+	    (priv != NULL &&
+	    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_PRIV_KEY, priv) != 1))
+		goto out;
+	r = pkey_fromdata("DSA",
+	    priv != NULL ? EVP_PKEY_KEYPAIR : EVP_PKEY_PUBLIC_KEY, bld, pkeyp);
+ out:
+	OSSL_PARAM_BLD_free(bld);
+	return r;
+}
+
+# ifdef OPENSSL_HAS_ECC
+/*
+ * ECDSA key on curve nid (group) from its public point; priv is NULL for a
+ * public key.
+ */
+static int
+ec_pkey(int nid, const EC_GROUP *group, const EC_POINT *pub,
+    const BIGNUM *priv, EVP_PKEY **pkeyp)
+{
+	OSSL_PARAM_BLD *bld = NULL;
+	u_char *oct = NULL;
+	size_t len;
+	const char *name;
+	int r = SSH_ERR_LIBCRYPTO_ERROR;
+
+	*pkeyp = NULL;
+	if ((name = OBJ_nid2sn(nid)) == NULL)
+		return SSH_ERR_EC_CURVE_INVALID;
+	if ((len = EC_POINT_point2buf(group, pub,
+	    POINT_CONVERSION_UNCOMPRESSED, &oct, NULL)) == 0)
+		return SSH_ERR_LIBCRYPTO_ERROR;
+	if ((bld = OSSL_PARAM_BLD_new()) == NULL) {
+		r = SSH_ERR_ALLOC_FAIL;
+		goto out;
+	}
+	if (OSSL_PARAM_BLD_push_utf8_string(bld, OSSL_PKEY_PARAM_GROUP_NAME,
+	    name, 0) != 1 ||
+	    OSSL_PARAM_BLD_push_octet_string(bld, OSSL_PKEY_PARAM_PUB_KEY,
+	    oct, len) != 1 ||
+	    (priv != NULL &&
+	    OSSL_PARAM_BLD_push_BN(bld, OSSL_PKEY_PARAM_PRIV_KEY, priv) != 1))
+		goto out;
+	r = pkey_fromdata("EC",
+	    priv != NULL ? EVP_PKEY_KEYPAIR : EVP_PKEY_PUBLIC_KEY, bld, pkeyp);
+ out:
+	OSSL_PARAM_BLD_free(bld);
+	OPENSSL_free(oct);
+	return r;
+}
+
+/* The public point of an ECDSA key, on group; the caller frees *pointp. */
+static int
+ec_pkey_point(const EVP_PKEY *pkey, const EC_GROUP *group, EC_POINT **pointp)
+{
+	u_char *oct = NULL;
+	size_t len = 0;
+	EC_POINT *point = NULL;
+	int r = SSH_ERR_LIBCRYPTO_ERROR;
+
+	*pointp = NULL;
+	if (pkey == NULL || EVP_PKEY_get_octet_string_param(pkey,
+	    OSSL_PKEY_PARAM_PUB_KEY, NULL, 0, &len) != 1)
+		return SSH_ERR_LIBCRYPTO_ERROR;
+	if ((oct = malloc(len)) == NULL || (point = EC_POINT_new(group)) == NULL) {
+		r = SSH_ERR_ALLOC_FAIL;
+		goto out;
+	}
+	if (EVP_PKEY_get_octet_string_param(pkey, OSSL_PKEY_PARAM_PUB_KEY,
+	    oct, len, &len) != 1 ||
+	    EC_POINT_oct2point(group, point, oct, len, NULL) != 1)
+		goto out;
+	*pointp = point;
+	point = NULL;
+	r = 0;
+ out:
+	free(oct);
+	EC_POINT_free(point);
+	return r;
+}
+
+/*
+ * The curve of an ECDSA key read from a PEM file, if it is one SSH uses,
+ * else -1. The curve may be given by name or as explicit parameters; for
+ * the latter, find the supported curve they describe.
+ */
+static int
+ec_pkey_to_nid(const EVP_PKEY *pkey)
+{
+	int nids[] = {
+		NID_X9_62_prime256v1,
+		NID_secp384r1,
+#  ifdef OPENSSL_HAS_NISTP521
+		NID_secp521r1,
+#  endif /* OPENSSL_HAS_NISTP521 */
+		-1
+	};
+	char name[80];
+	OSSL_PARAM *params = NULL;
+	EC_GROUP *g = NULL, *eg;
+	int nid = NID_undef;
+	u_int i;
+
+	if (EVP_PKEY_get_utf8_string_param(pkey, OSSL_PKEY_PARAM_GROUP_NAME,
+	    name, sizeof(name), NULL) == 1) {
+		if ((nid = OBJ_txt2nid(name)) == NID_undef)
+			nid = EC_curve_nist2nid(name);
+	} else if (EVP_PKEY_todata(pkey, EVP_PKEY_KEY_PARAMETERS,
+	    &params) == 1 &&
+	    (g = EC_GROUP_new_from_params(params, NULL, NULL)) != NULL &&
+	    (nid = EC_GROUP_get_curve_name(g)) == NID_undef) {
+		for (i = 0; nids[i] != -1 && nid == NID_undef; i++) {
+			if ((eg = EC_GROUP_new_by_curve_name(nids[i])) == NULL)
+				break;
+			if (EC_GROUP_cmp(g, eg, NULL) == 0)
+				nid = nids[i];
+			EC_GROUP_free(eg);
+		}
+	}
+	OSSL_PARAM_free(params);
+	EC_GROUP_free(g);
+	for (i = 0; nids[i] != -1; i++) {
+		if (nids[i] == nid)
+			return nid;
+	}
+	return -1;
+}
+
+/* Check that pkey is a valid ECDSA key pair on group. */
+static int
+ec_pkey_validate_private(const EVP_PKEY *pkey, const EC_GROUP *group)
+{
+	EC_POINT *point = NULL;
+	BIGNUM *exponent = NULL;
+	int r;
+
+	if ((r = ec_pkey_point(pkey, group, &point)) != 0 ||
+	    (r = pkey_get_bn(pkey, OSSL_PKEY_PARAM_PRIV_KEY, &exponent)) != 0 ||
+	    (r = sshkey_ec_validate_public(group, point)) != 0 ||
+	    (r = sshkey_ec_validate_private(group, exponent)) != 0)
+		goto out;
+	r = 0;
+ out:
+	EC_POINT_free(point);
+	BN_clear_free(exponent);
+	return r;
+}
+
+/* Put the public point of ECDSA key k, as SSH encodes it. */
+static int
+ec_put_pkey_point(struct sshbuf *b, const struct sshkey *k)
+{
+	EC_GROUP *group;
+	EC_POINT *point = NULL;
+	int r;
+
+	if ((group = EC_GROUP_new_by_curve_name(k->ecdsa_nid)) == NULL)
+		return SSH_ERR_EC_CURVE_INVALID;
+	if ((r = ec_pkey_point(k->pkey, group, &point)) == 0)
+		r = sshbuf_put_ec(b, point, group);
+	EC_POINT_free(point);
+	EC_GROUP_free(group);
+	return r;
+}
+# endif /* OPENSSL_HAS_ECC */
+
+/*
+ * Verify sig (DER for DSA and ECDSA) over a digest with pkey; returns
+ * 1 for a good signature, 0 for a bad one and < 0 on error.
+ */
+int
+pkey_verify_digest(EVP_PKEY *pkey, const u_char *sig, size_t siglen,
+    const u_char *digest, size_t dlen)
+{
+	EVP_PKEY_CTX *ctx;
+	int r = -1;
+
+	if ((ctx = EVP_PKEY_CTX_new_from_pkey(NULL, pkey, NULL)) == NULL)
+		return -1;
+	if (EVP_PKEY_verify_init(ctx) == 1)
+		r = EVP_PKEY_verify(ctx, sig, siglen, digest, dlen);
+	EVP_PKEY_CTX_free(ctx);
+	return r;
+}
+#endif /* WITH_OPENSSL */
+
 struct sshkey *
 sshkey_new(int type)
 {
 	struct sshkey *k;
-#ifdef WITH_OPENSSL
-	RSA *rsa;
-	DSA *dsa;
-#endif /* WITH_OPENSSL */
 
 	if ((k = calloc(1, sizeof(*k))) == NULL)
 		return NULL;
 	k->type = type;
-	k->ecdsa = NULL;
+	k->pkey = NULL;
 	k->ecdsa_nid = -1;
-	k->dsa = NULL;
-	k->rsa = NULL;
 	k->cert = NULL;
 	k->ed25519_sk = NULL;
 	k->ed25519_pk = NULL;
@@ -489,31 +791,12 @@ sshkey_new(int type)
 	case KEY_RSA:
 	case KEY_RSA_CERT_V00:
 	case KEY_RSA_CERT:
-		if ((rsa = RSA_new()) == NULL ||
-		    RSA_set0_key(rsa, BN_new(), BN_new(), NULL) == 0) {
-			if (rsa != NULL)
-				RSA_free(rsa);
-			free(k);
-			return NULL;
-		}
-		k->rsa = rsa;
-		break;
 	case KEY_DSA:
 	case KEY_DSA_CERT_V00:
 	case KEY_DSA_CERT:
-		if ((dsa = DSA_new()) == NULL ||
-		    DSA_set0_pqg(dsa, BN_new(), BN_new(), BN_new()) != 1 ||
-		    DSA_set0_key(dsa, BN_new(), NULL) != 1) {
-			if (dsa != NULL)
-				DSA_free(dsa);
-			free(k);
-			return NULL;
-		}
-		k->dsa = dsa;
-		break;
 	case KEY_ECDSA:
 	case KEY_ECDSA_CERT:
-		/* Cannot do anything until we know the group */
+		/* k->pkey is built once the key's numbers are read */
 		break;
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
@@ -541,48 +824,17 @@ sshkey_new(int type)
 int
 sshkey_add_private(struct sshkey *k)
 {
-	const BIGNUM *d, *p, *q, *iqmp, *dmq1, *dmp1, *priv_key;
-	BIGNUM *nd, *np, *nq, *niqmp, *ndmq1, *ndmp1, *npriv_key;
-
 	switch (k->type) {
 #ifdef WITH_OPENSSL
 	case KEY_RSA:
 	case KEY_RSA_CERT_V00:
 	case KEY_RSA_CERT:
-#define bn_check_alloc(p, np)				\
-	if (p) {					\
-		np = NULL;				\
-	} else {					\
-		np = BN_new();				\
-		if (!np)					\
-			return SSH_ERR_ALLOC_FAIL;	\
-	}
-		RSA_get0_key(k->rsa, NULL, NULL, &d);
-		bn_check_alloc(d, nd);
-		RSA_set0_key(k->rsa, NULL, NULL, nd);
-
-		RSA_get0_crt_params(k->rsa, &dmp1, &dmq1, &iqmp);
-		bn_check_alloc(dmp1, ndmp1);
-		bn_check_alloc(dmq1, ndmq1);
-		bn_check_alloc(iqmp, niqmp);
-		RSA_set0_crt_params(k->rsa, ndmp1, ndmq1, niqmp);
-
-		RSA_get0_factors(k->rsa, &p, &q);
-		bn_check_alloc(p, np);
-		bn_check_alloc(q, nq);
-		RSA_set0_factors(k->rsa, np, nq);
-		break;
 	case KEY_DSA:
 	case KEY_DSA_CERT_V00:
 	case KEY_DSA_CERT:
-		DSA_get0_key(k->dsa, NULL, &priv_key);
-		bn_check_alloc(priv_key, npriv_key);
-		DSA_set0_key(k->dsa, NULL, npriv_key);
-		break;
-#undef bn_maybe_alloc_failed
 	case KEY_ECDSA:
 	case KEY_ECDSA_CERT:
-		/* Cannot do anything until we know the group */
+		/* the private numbers go into k->pkey when it is rebuilt */
 		break;
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
@@ -621,25 +873,14 @@ sshkey_free(struct sshkey *k)
 	case KEY_RSA:
 	case KEY_RSA_CERT_V00:
 	case KEY_RSA_CERT:
-		if (k->rsa != NULL)
-			RSA_free(k->rsa);
-		k->rsa = NULL;
-		break;
 	case KEY_DSA:
 	case KEY_DSA_CERT_V00:
 	case KEY_DSA_CERT:
-		if (k->dsa != NULL)
-			DSA_free(k->dsa);
-		k->dsa = NULL;
-		break;
-# ifdef OPENSSL_HAS_ECC
 	case KEY_ECDSA:
 	case KEY_ECDSA_CERT:
-		if (k->ecdsa != NULL)
-			EC_KEY_free(k->ecdsa);
-		k->ecdsa = NULL;
+		EVP_PKEY_free(k->pkey);
+		k->pkey = NULL;
 		break;
-# endif /* OPENSSL_HAS_ECC */
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
 	case KEY_ED25519_CERT:
@@ -1467,56 +1708,6 @@ dsa_generate_private_key(u_int bits, DSA **dsap)
 #endif
 
 # ifdef OPENSSL_HAS_ECC
-int
-sshkey_ecdsa_key_to_nid(EC_KEY *k)
-{
-	EC_GROUP *eg;
-	int nids[] = {
-		NID_X9_62_prime256v1,
-		NID_secp384r1,
-#  ifdef OPENSSL_HAS_NISTP521
-		NID_secp521r1,
-#  endif /* OPENSSL_HAS_NISTP521 */
-		-1
-	};
-	int nid;
-	u_int i;
-	BN_CTX *bnctx;
-	const EC_GROUP *g = EC_KEY_get0_group(k);
-
-	/*
-	 * The group may be stored in a ASN.1 encoded private key in one of two
-	 * ways: as a "named group", which is reconstituted by ASN.1 object ID
-	 * or explicit group parameters encoded into the key blob. Only the
-	 * "named group" case sets the group NID for us, but we can figure
-	 * it out for the other case by comparing against all the groups that
-	 * are supported.
-	 */
-	if ((nid = EC_GROUP_get_curve_name(g)) > 0)
-		return nid;
-	if ((bnctx = BN_CTX_new()) == NULL)
-		return -1;
-	for (i = 0; nids[i] != -1; i++) {
-		if ((eg = EC_GROUP_new_by_curve_name(nids[i])) == NULL) {
-			BN_CTX_free(bnctx);
-			return -1;
-		}
-		if (EC_GROUP_cmp(g, eg, bnctx) == 0)
-			break;
-		EC_GROUP_free(eg);
-	}
-	BN_CTX_free(bnctx);
-	if (nids[i] != -1) {
-		/* Use the group with the NID attached */
-		EC_GROUP_set_asn1_flag(eg, OPENSSL_EC_NAMED_CURVE);
-		if (EC_KEY_set_group(k, eg) != 1) {
-			EC_GROUP_free(eg);
-			return -1;
-		}
-	}
-	return nids[i];
-}
-
 #if 0
 static int
 ecdsa_generate_private_key(u_int bits, int *nid, EC_KEY **ecdsap)
@@ -1596,142 +1787,6 @@ sshkey_generate(int type, u_int bits, struct sshkey **keyp)
 	return ret;
 }
 #endif
-
-int
-sshkey_cert_copy(const struct sshkey *from_key, struct sshkey *to_key)
-{
-	u_int i;
-	const struct sshkey_cert *from;
-	struct sshkey_cert *to;
-	int ret = SSH_ERR_INTERNAL_ERROR;
-
-	if (to_key->cert != NULL) {
-		cert_free(to_key->cert);
-		to_key->cert = NULL;
-	}
-
-	if ((from = from_key->cert) == NULL)
-		return SSH_ERR_INVALID_ARGUMENT;
-
-	if ((to = to_key->cert = cert_new()) == NULL)
-		return SSH_ERR_ALLOC_FAIL;
-
-	if ((ret = sshbuf_putb(to->certblob, from->certblob)) != 0 ||
-	    (ret = sshbuf_putb(to->critical, from->critical)) != 0 ||
-	    (ret = sshbuf_putb(to->extensions, from->extensions) != 0))
-		return ret;
-
-	to->serial = from->serial;
-	to->type = from->type;
-	if (from->key_id == NULL)
-		to->key_id = NULL;
-	else if ((to->key_id = strdup(from->key_id)) == NULL)
-		return SSH_ERR_ALLOC_FAIL;
-	to->valid_after = from->valid_after;
-	to->valid_before = from->valid_before;
-	if (from->signature_key == NULL)
-		to->signature_key = NULL;
-	else if ((ret = sshkey_from_private(from->signature_key,
-	    &to->signature_key)) != 0)
-		return ret;
-
-	if (from->nprincipals > SSHKEY_CERT_MAX_PRINCIPALS)
-		return SSH_ERR_INVALID_ARGUMENT;
-	if (from->nprincipals > 0) {
-		if ((to->principals = calloc(from->nprincipals,
-		    sizeof(*to->principals))) == NULL)
-			return SSH_ERR_ALLOC_FAIL;
-		for (i = 0; i < from->nprincipals; i++) {
-			to->principals[i] = strdup(from->principals[i]);
-			if (to->principals[i] == NULL) {
-				to->nprincipals = i;
-				return SSH_ERR_ALLOC_FAIL;
-			}
-		}
-	}
-	to->nprincipals = from->nprincipals;
-	return 0;
-}
-
-int
-sshkey_from_private(const struct sshkey *k, struct sshkey **pkp)
-{
-	struct sshkey *n = NULL;
-	int ret = SSH_ERR_INTERNAL_ERROR;
-	const BIGNUM *p, *q, *g, *pub_key, *bn, *e;
-
-	if (pkp != NULL)
-		*pkp = NULL;
-
-	switch (k->type) {
-#ifdef WITH_OPENSSL
-	case KEY_DSA:
-	case KEY_DSA_CERT_V00:
-	case KEY_DSA_CERT:
-		if ((n = sshkey_new(k->type)) == NULL)
-			return SSH_ERR_ALLOC_FAIL;
-		DSA_get0_pqg(k->dsa, &p, &q, &g);
-		DSA_get0_key(k->dsa, &pub_key, NULL);
-		if (DSA_set0_pqg(n->dsa, BN_dup(p), BN_dup(q), BN_dup(g)) == 0 ||
-		    DSA_set0_key(n->dsa, BN_dup(pub_key), NULL) == 0) {
-			sshkey_free(n);
-			return SSH_ERR_ALLOC_FAIL;
-		}
-		break;
-# ifdef OPENSSL_HAS_ECC
-	case KEY_ECDSA:
-	case KEY_ECDSA_CERT:
-		if ((n = sshkey_new(k->type)) == NULL)
-			return SSH_ERR_ALLOC_FAIL;
-		n->ecdsa_nid = k->ecdsa_nid;
-		n->ecdsa = EC_KEY_new_by_curve_name(k->ecdsa_nid);
-		if (n->ecdsa == NULL) {
-			sshkey_free(n);
-			return SSH_ERR_ALLOC_FAIL;
-		}
-		if (EC_KEY_set_public_key(n->ecdsa,
-		    EC_KEY_get0_public_key(k->ecdsa)) != 1) {
-			sshkey_free(n);
-			return SSH_ERR_LIBCRYPTO_ERROR;
-		}
-		break;
-# endif /* OPENSSL_HAS_ECC */
-	case KEY_RSA:
-	case KEY_RSA_CERT_V00:
-	case KEY_RSA_CERT:
-		if ((n = sshkey_new(k->type)) == NULL)
-			return SSH_ERR_ALLOC_FAIL;
-		RSA_get0_key(k->rsa, &bn, &e, NULL);
-		if (RSA_set0_key(n->rsa, BN_dup(bn), BN_dup(e), NULL) == 0) {
-			sshkey_free(n);
-			return SSH_ERR_ALLOC_FAIL;
-		}
-		break;
-#endif /* WITH_OPENSSL */
-	case KEY_ED25519:
-	case KEY_ED25519_CERT:
-		if ((n = sshkey_new(k->type)) == NULL)
-			return SSH_ERR_ALLOC_FAIL;
-		if (k->ed25519_pk != NULL) {
-			if ((n->ed25519_pk = malloc(ED25519_PK_SZ)) == NULL) {
-				sshkey_free(n);
-				return SSH_ERR_ALLOC_FAIL;
-			}
-			memcpy(n->ed25519_pk, k->ed25519_pk, ED25519_PK_SZ);
-		}
-		break;
-	default:
-		return SSH_ERR_KEY_TYPE_UNKNOWN;
-	}
-	if (sshkey_is_cert(k)) {
-		if ((ret = sshkey_cert_copy(k, n)) != 0) {
-			sshkey_free(n);
-			return ret;
-		}
-	}
-	*pkp = n;
-	return 0;
-}
 
 #if 1
 static int
@@ -1879,8 +1934,12 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 	u_char *pk = NULL;
 #if defined(WITH_OPENSSL) && defined(OPENSSL_HAS_ECC)
 	EC_POINT *q = NULL;
+	EC_GROUP *group = NULL;
 #endif /* WITH_OPENSSL && OPENSSL_HAS_ECC */
-	BIGNUM *e, *n, *p, *bq, *g, *pub_key;
+#ifdef WITH_OPENSSL
+	BIGNUM *e = NULL, *n = NULL, *p = NULL, *bq = NULL, *g = NULL;
+	BIGNUM *pub_key = NULL;
+#endif /* WITH_OPENSSL */
 
 #ifdef DEBUG_PK /* XXX */
 	dump_base64(stderr, blob, blen);
@@ -1914,17 +1973,18 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 			ret = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		e = BN_new();
-		n = BN_new();
-		if (sshbuf_get_bignum2(b, e) == -1 ||
-		    sshbuf_get_bignum2(b, n) == -1) {
+		if ((e = BN_new()) == NULL || (n = BN_new()) == NULL) {
+			ret = SSH_ERR_ALLOC_FAIL;
+			goto out;
+		}
+		if (sshbuf_get_bignum2(b, e) != 0 ||
+		    sshbuf_get_bignum2(b, n) != 0) {
 			ret = SSH_ERR_INVALID_FORMAT;
 			goto out;
 		}
-		RSA_set0_key(key->rsa, n, e, NULL);
-#ifdef DEBUG_PK
-		RSA_print_fp(stderr, key->rsa, 8);
-#endif
+		if ((ret = rsa_pkey(n, e, NULL, NULL, NULL, NULL,
+		    &key->pkey)) != 0)
+			goto out;
 		break;
 	case KEY_DSA_CERT:
 		if (sshbuf_get_string_direct(b, NULL, NULL) != 0) {
@@ -1938,22 +1998,21 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 			ret = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		p = BN_new();
-		bq = BN_new();
-		g = BN_new();
-		pub_key = BN_new();
-		if (sshbuf_get_bignum2(b, p) == -1 ||
-		    sshbuf_get_bignum2(b, bq) == -1 ||
-		    sshbuf_get_bignum2(b, g) == -1 ||
-		    sshbuf_get_bignum2(b, pub_key) == -1) {
+		if ((p = BN_new()) == NULL || (bq = BN_new()) == NULL ||
+		    (g = BN_new()) == NULL || (pub_key = BN_new()) == NULL) {
+			ret = SSH_ERR_ALLOC_FAIL;
+			goto out;
+		}
+		if (sshbuf_get_bignum2(b, p) != 0 ||
+		    sshbuf_get_bignum2(b, bq) != 0 ||
+		    sshbuf_get_bignum2(b, g) != 0 ||
+		    sshbuf_get_bignum2(b, pub_key) != 0) {
 			ret = SSH_ERR_INVALID_FORMAT;
 			goto out;
 		}
-		DSA_set0_pqg(key->dsa, p, bq, g);
-		DSA_set0_key(key->dsa, pub_key, NULL);
-#ifdef DEBUG_PK
-		DSA_print_fp(stderr, key->dsa, 8);
-#endif
+		if ((ret = dsa_pkey(p, bq, g, pub_key, NULL,
+		    &key->pkey)) != 0)
+			goto out;
 		break;
 	case KEY_ECDSA_CERT:
 		if (sshbuf_get_string_direct(b, NULL, NULL) != 0) {
@@ -1976,33 +2035,28 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 			ret = SSH_ERR_EC_CURVE_MISMATCH;
 			goto out;
 		}
-		if (key->ecdsa != NULL)
-			EC_KEY_free(key->ecdsa);
-		if ((key->ecdsa = EC_KEY_new_by_curve_name(key->ecdsa_nid))
+		if ((group = EC_GROUP_new_by_curve_name(key->ecdsa_nid))
 		    == NULL) {
 			ret = SSH_ERR_EC_CURVE_INVALID;
 			goto out;
 		}
-		if ((q = EC_POINT_new(EC_KEY_get0_group(key->ecdsa))) == NULL) {
+		if ((q = EC_POINT_new(group)) == NULL) {
 			ret = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		if (sshbuf_get_ec(b, q, EC_KEY_get0_group(key->ecdsa)) != 0) {
+		if (sshbuf_get_ec(b, q, group) != 0) {
 			ret = SSH_ERR_INVALID_FORMAT;
 			goto out;
 		}
-		if (sshkey_ec_validate_public(EC_KEY_get0_group(key->ecdsa),
-		    q) != 0) {
+		if (sshkey_ec_validate_public(group, q) != 0) {
 			ret = SSH_ERR_KEY_INVALID_EC_VALUE;
 			goto out;
 		}
-		if (EC_KEY_set_public_key(key->ecdsa, q) != 1) {
-			/* XXX assume it is a allocation error */
-			ret = SSH_ERR_ALLOC_FAIL;
+		if ((ret = ec_pkey(key->ecdsa_nid, group, q, NULL,
+		    &key->pkey)) != 0)
 			goto out;
-		}
 #ifdef DEBUG_PK
-		sshkey_dump_ec_point(EC_KEY_get0_group(key->ecdsa), q);
+		sshkey_dump_ec_point(group, q);
 #endif
 		break;
 # endif /* OPENSSL_HAS_ECC */
@@ -2057,9 +2111,17 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 	free(curve);
 	free(pk);
 #if defined(WITH_OPENSSL) && defined(OPENSSL_HAS_ECC)
-	if (q != NULL)
-		EC_POINT_free(q);
+	EC_POINT_free(q);
+	EC_GROUP_free(group);
 #endif /* WITH_OPENSSL && OPENSSL_HAS_ECC */
+#ifdef WITH_OPENSSL
+	BN_free(e);
+	BN_free(n);
+	BN_free(p);
+	BN_free(bq);
+	BN_free(g);
+	BN_free(pub_key);
+#endif /* WITH_OPENSSL */
 	return ret;
 }
 #endif
@@ -2147,100 +2209,6 @@ sshkey_verify(const struct sshkey *key,
 	}
 }
 #endif
-
-/* Converts a private to a public key */
-int
-sshkey_demote(const struct sshkey *k, struct sshkey **dkp)
-{
-	struct sshkey *pk;
-	int ret = SSH_ERR_INTERNAL_ERROR;
-	const BIGNUM *e, *n, *p, *q, *g, *pub_key;
-
-	if (dkp != NULL)
-		*dkp = NULL;
-
-	if ((pk = calloc(1, sizeof(*pk))) == NULL)
-		return SSH_ERR_ALLOC_FAIL;
-	pk->type = k->type;
-	pk->flags = k->flags;
-	pk->ecdsa_nid = k->ecdsa_nid;
-	pk->dsa = NULL;
-	pk->ecdsa = NULL;
-	pk->rsa = NULL;
-	pk->ed25519_pk = NULL;
-	pk->ed25519_sk = NULL;
-
-	switch (k->type) {
-#ifdef WITH_OPENSSL
-	case KEY_RSA_CERT_V00:
-	case KEY_RSA_CERT:
-		if ((ret = sshkey_cert_copy(k, pk)) != 0)
-			goto fail;
-		/* FALLTHROUGH */
-	case KEY_RSA:
-		RSA_get0_key(k->rsa, &n, &e, NULL);
-		if ((pk->rsa = RSA_new()) == NULL ||
-		    RSA_set0_key(pk->rsa, BN_dup(n), BN_dup(e), NULL) != 1) {
-			ret = SSH_ERR_ALLOC_FAIL;
-			goto fail;
-			}
-		break;
-	case KEY_DSA_CERT_V00:
-	case KEY_DSA_CERT:
-		if ((ret = sshkey_cert_copy(k, pk)) != 0)
-			goto fail;
-		/* FALLTHROUGH */
-	case KEY_DSA:
-		DSA_get0_pqg(k->dsa, &p, &q, &g);
-		DSA_get0_key(k->dsa, &pub_key, NULL);
-		if ((pk->dsa = DSA_new()) == NULL ||
-		    DSA_set0_pqg(pk->dsa, BN_dup(p), BN_dup(q), BN_dup(g)) != 1 ||
-		    DSA_set0_key(pk->dsa, BN_dup(pub_key), NULL) != 1) {
-			ret = SSH_ERR_ALLOC_FAIL;
-			goto fail;
-		}
-		break;
-	case KEY_ECDSA_CERT:
-		if ((ret = sshkey_cert_copy(k, pk)) != 0)
-			goto fail;
-		/* FALLTHROUGH */
-# ifdef OPENSSL_HAS_ECC
-	case KEY_ECDSA:
-		pk->ecdsa = EC_KEY_new_by_curve_name(pk->ecdsa_nid);
-		if (pk->ecdsa == NULL) {
-			ret = SSH_ERR_ALLOC_FAIL;
-			goto fail;
-		}
-		if (EC_KEY_set_public_key(pk->ecdsa,
-		    EC_KEY_get0_public_key(k->ecdsa)) != 1) {
-			ret = SSH_ERR_LIBCRYPTO_ERROR;
-			goto fail;
-		}
-		break;
-# endif /* OPENSSL_HAS_ECC */
-#endif /* WITH_OPENSSL */
-	case KEY_ED25519_CERT:
-		if ((ret = sshkey_cert_copy(k, pk)) != 0)
-			goto fail;
-		/* FALLTHROUGH */
-	case KEY_ED25519:
-		if (k->ed25519_pk != NULL) {
-			if ((pk->ed25519_pk = malloc(ED25519_PK_SZ)) == NULL) {
-				ret = SSH_ERR_ALLOC_FAIL;
-				goto fail;
-			}
-			memcpy(pk->ed25519_pk, k->ed25519_pk, ED25519_PK_SZ);
-		}
-		break;
-	default:
-		ret = SSH_ERR_KEY_TYPE_UNKNOWN;
- fail:
-		sshkey_free(pk);
-		return ret;
-	}
-	*dkp = pk;
-	return 0;
-}
 
 /* Convert a plain key to their _CERT equivalent */
 int
@@ -2485,16 +2453,24 @@ int
 sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 {
 	int r = SSH_ERR_INTERNAL_ERROR;
-	const BIGNUM *n, *e, *d, *iqmp, *p, *q, *g, *pub_key, *priv_key;
+	BIGNUM *n = NULL, *e = NULL, *d = NULL, *iqmp = NULL, *p = NULL;
+	BIGNUM *q = NULL, *g = NULL, *pub_key = NULL, *priv_key = NULL;
 
 	if ((r = sshbuf_put_cstring(b, sshkey_ssh_name(key))) != 0)
 		goto out;
 	switch (key->type) {
 #ifdef WITH_OPENSSL
 	case KEY_RSA:
-		RSA_get0_key(key->rsa, &n, &e, &d);
-		RSA_get0_crt_params(key->rsa, NULL, NULL, &iqmp);
-		RSA_get0_factors(key->rsa, &p, &q);
+		if ((r = pkey_get_bn(key->pkey, OSSL_PKEY_PARAM_RSA_N, &n)) != 0 ||
+		    (r = pkey_get_bn(key->pkey, OSSL_PKEY_PARAM_RSA_E, &e)) != 0 ||
+		    (r = pkey_get_bn(key->pkey, OSSL_PKEY_PARAM_RSA_D, &d)) != 0 ||
+		    (r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_RSA_COEFFICIENT1, &iqmp)) != 0 ||
+		    (r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_RSA_FACTOR1, &p)) != 0 ||
+		    (r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_RSA_FACTOR2, &q)) != 0)
+			goto out;
 		if ((r = sshbuf_put_bignum2(b, n)) != 0 ||
 		    (r = sshbuf_put_bignum2(b, e)) != 0 ||
 		    (r = sshbuf_put_bignum2(b, d)) != 0 ||
@@ -2509,9 +2485,14 @@ sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 			r = SSH_ERR_INVALID_ARGUMENT;
 			goto out;
 		}
-		RSA_get0_key(key->rsa, NULL, NULL, &d);
-		RSA_get0_crt_params(key->rsa, NULL, NULL, &iqmp);
-		RSA_get0_factors(key->rsa, &p, &q);
+		if ((r = pkey_get_bn(key->pkey, OSSL_PKEY_PARAM_RSA_D, &d)) != 0 ||
+		    (r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_RSA_COEFFICIENT1, &iqmp)) != 0 ||
+		    (r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_RSA_FACTOR1, &p)) != 0 ||
+		    (r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_RSA_FACTOR2, &q)) != 0)
+			goto out;
 		if ((r = sshbuf_put_stringb(b, key->cert->certblob)) != 0 ||
 		    (r = sshbuf_put_bignum2(b, d)) != 0 ||
 		    (r = sshbuf_put_bignum2(b, iqmp)) != 0 ||
@@ -2520,8 +2501,14 @@ sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 			goto out;
 		break;
 	case KEY_DSA:
-		DSA_get0_pqg(key->dsa, &p, &q, &g);
-		DSA_get0_key(key->dsa, &pub_key, &priv_key);
+		if ((r = pkey_get_bn(key->pkey, OSSL_PKEY_PARAM_FFC_P, &p)) != 0 ||
+		    (r = pkey_get_bn(key->pkey, OSSL_PKEY_PARAM_FFC_Q, &q)) != 0 ||
+		    (r = pkey_get_bn(key->pkey, OSSL_PKEY_PARAM_FFC_G, &g)) != 0 ||
+		    (r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_PUB_KEY, &pub_key)) != 0 ||
+		    (r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_PRIV_KEY, &priv_key)) != 0)
+			goto out;
 		if ((r = sshbuf_put_bignum2(b, p)) != 0 ||
 		    (r = sshbuf_put_bignum2(b, q)) != 0 ||
 		    (r = sshbuf_put_bignum2(b, g)) != 0 ||
@@ -2535,18 +2522,22 @@ sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 			r = SSH_ERR_INVALID_ARGUMENT;
 			goto out;
 		}
-		DSA_get0_key(key->dsa, NULL, &priv_key);
+		if ((r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_PRIV_KEY, &priv_key)) != 0)
+			goto out;
 		if ((r = sshbuf_put_stringb(b, key->cert->certblob)) != 0 ||
 		    (r = sshbuf_put_bignum2(b, priv_key)) != 0)
 			goto out;
 		break;
 # ifdef OPENSSL_HAS_ECC
 	case KEY_ECDSA:
+		if ((r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_PRIV_KEY, &priv_key)) != 0)
+			goto out;
 		if ((r = sshbuf_put_cstring(b,
 		    sshkey_curve_nid_to_name(key->ecdsa_nid))) != 0 ||
-		    (r = sshbuf_put_eckey(b, key->ecdsa)) != 0 ||
-		    (r = sshbuf_put_bignum2(b,
-		    EC_KEY_get0_private_key(key->ecdsa))) != 0)
+		    (r = ec_put_pkey_point(b, key)) != 0 ||
+		    (r = sshbuf_put_bignum2(b, priv_key)) != 0)
 			goto out;
 		break;
 	case KEY_ECDSA_CERT:
@@ -2554,9 +2545,11 @@ sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 			r = SSH_ERR_INVALID_ARGUMENT;
 			goto out;
 		}
+		if ((r = pkey_get_bn(key->pkey,
+		    OSSL_PKEY_PARAM_PRIV_KEY, &priv_key)) != 0)
+			goto out;
 		if ((r = sshbuf_put_stringb(b, key->cert->certblob)) != 0 ||
-		    (r = sshbuf_put_bignum2(b,
-		    EC_KEY_get0_private_key(key->ecdsa))) != 0)
+		    (r = sshbuf_put_bignum2(b, priv_key)) != 0)
 			goto out;
 		break;
 # endif /* OPENSSL_HAS_ECC */
@@ -2587,6 +2580,17 @@ sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 	/* success */
 	r = 0;
  out:
+#ifdef WITH_OPENSSL
+	BN_free(n);
+	BN_free(e);
+	BN_clear_free(d);
+	BN_clear_free(iqmp);
+	BN_clear_free(p);
+	BN_clear_free(q);
+	BN_free(g);
+	BN_free(pub_key);
+	BN_clear_free(priv_key);
+#endif /* WITH_OPENSSL */
 	return r;
 }
 
@@ -2602,8 +2606,14 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 	u_char *ed25519_pk = NULL, *ed25519_sk = NULL;
 #ifdef WITH_OPENSSL
 	BIGNUM *exponent = NULL;
+	BIGNUM *n = NULL, *e = NULL, *d = NULL, *iqmp = NULL, *p = NULL;
+	BIGNUM *q = NULL, *g = NULL, *pub_key = NULL, *priv_key = NULL;
+	EVP_PKEY *pkey = NULL;
+# ifdef OPENSSL_HAS_ECC
+	EC_GROUP *group = NULL;
+	EC_POINT *point = NULL;
+# endif /* OPENSSL_HAS_ECC */
 #endif /* WITH_OPENSSL */
-	BIGNUM *n, *e, *d, *iqmp, *p, *q, *g, *pub_key, *priv_key;
 
 	if (kp != NULL)
 		*kp = NULL;
@@ -2613,33 +2623,43 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 	switch (type) {
 #ifdef WITH_OPENSSL
 	case KEY_DSA:
-		if ((k = sshkey_new_private(type)) == NULL) {
+		if ((k = sshkey_new_private(type)) == NULL ||
+		    (p = BN_new()) == NULL || (q = BN_new()) == NULL ||
+		    (g = BN_new()) == NULL || (pub_key = BN_new()) == NULL ||
+		    (priv_key = BN_secure_new()) == NULL) {
 			r = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		p = BN_new();
-		q = BN_new();
-		g = BN_new();
-		pub_key = BN_new();
-		priv_key = BN_new();
 		if ((r = sshbuf_get_bignum2(buf, p)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, q)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, g)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, pub_key)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, priv_key)) != 0)
+		    (r = sshbuf_get_bignum2(buf, priv_key)) != 0 ||
+		    (r = dsa_pkey(p, q, g, pub_key, priv_key, &k->pkey)) != 0)
 			goto out;
-		DSA_set0_pqg(k->dsa, p, q, g);
-		DSA_set0_key(k->dsa, pub_key, priv_key);
 		break;
 	case KEY_DSA_CERT_V00:
 	case KEY_DSA_CERT:
-		priv_key = BN_new();
+		if ((priv_key = BN_secure_new()) == NULL) {
+			r = SSH_ERR_ALLOC_FAIL;
+			goto out;
+		}
 		if ((r = sshbuf_get_string_direct(buf, &cert, &len)) != 0 ||
 		    (r = sshkey_from_blob(cert, len, &k)) != 0 ||
 		    (r = sshkey_add_private(k)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, priv_key)) != 0)
 			goto out;
-		DSA_set0_key(k->dsa, NULL, priv_key);
+		/* the certified public key, now with its private half */
+		if ((r = pkey_get_bn(k->pkey, OSSL_PKEY_PARAM_FFC_P, &p)) != 0 ||
+		    (r = pkey_get_bn(k->pkey, OSSL_PKEY_PARAM_FFC_Q, &q)) != 0 ||
+		    (r = pkey_get_bn(k->pkey, OSSL_PKEY_PARAM_FFC_G, &g)) != 0 ||
+		    (r = pkey_get_bn(k->pkey,
+		    OSSL_PKEY_PARAM_PUB_KEY, &pub_key)) != 0 ||
+		    (r = dsa_pkey(p, q, g, pub_key, priv_key, &pkey)) != 0)
+			goto out;
+		EVP_PKEY_free(k->pkey);
+		k->pkey = pkey;
+		pkey = NULL;
 		break;
 # ifdef OPENSSL_HAS_ECC
 	case KEY_ECDSA:
@@ -2657,25 +2677,23 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 			r = SSH_ERR_EC_CURVE_MISMATCH;
 			goto out;
 		}
-		k->ecdsa = EC_KEY_new_by_curve_name(k->ecdsa_nid);
-		if (k->ecdsa  == NULL || (exponent = BN_new()) == NULL) {
+		if ((group = EC_GROUP_new_by_curve_name(k->ecdsa_nid)) == NULL ||
+		    (point = EC_POINT_new(group)) == NULL ||
+		    (exponent = BN_secure_new()) == NULL) {
 			r = SSH_ERR_LIBCRYPTO_ERROR;
 			goto out;
 		}
-		if ((r = sshbuf_get_eckey(buf, k->ecdsa)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, exponent)))
+		if ((r = sshbuf_get_ec(buf, point, group)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, exponent)) != 0)
 			goto out;
-		if (EC_KEY_set_private_key(k->ecdsa, exponent) != 1) {
-			r = SSH_ERR_LIBCRYPTO_ERROR;
-			goto out;
-		}
-		if ((r = sshkey_ec_validate_public(EC_KEY_get0_group(k->ecdsa),
-		    EC_KEY_get0_public_key(k->ecdsa)) != 0) ||
-		    (r = sshkey_ec_validate_private(k->ecdsa)) != 0)
+		if ((r = sshkey_ec_validate_public(group, point)) != 0 ||
+		    (r = sshkey_ec_validate_private(group, exponent)) != 0 ||
+		    (r = ec_pkey(k->ecdsa_nid, group, point, exponent,
+		    &k->pkey)) != 0)
 			goto out;
 		break;
 	case KEY_ECDSA_CERT:
-		if ((exponent = BN_new()) == NULL) {
+		if ((exponent = BN_secure_new()) == NULL) {
 			r = SSH_ERR_LIBCRYPTO_ERROR;
 			goto out;
 		}
@@ -2684,57 +2702,65 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 		    (r = sshkey_add_private(k)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, exponent)) != 0)
 			goto out;
-		if (EC_KEY_set_private_key(k->ecdsa, exponent) != 1) {
-			r = SSH_ERR_LIBCRYPTO_ERROR;
+		if ((group = EC_GROUP_new_by_curve_name(k->ecdsa_nid)) == NULL) {
+			r = SSH_ERR_EC_CURVE_INVALID;
 			goto out;
 		}
-		if ((r = sshkey_ec_validate_public(EC_KEY_get0_group(k->ecdsa),
-		    EC_KEY_get0_public_key(k->ecdsa)) != 0) ||
-		    (r = sshkey_ec_validate_private(k->ecdsa)) != 0)
+		if ((r = ec_pkey_point(k->pkey, group, &point)) != 0 ||
+		    (r = sshkey_ec_validate_public(group, point)) != 0 ||
+		    (r = sshkey_ec_validate_private(group, exponent)) != 0 ||
+		    (r = ec_pkey(k->ecdsa_nid, group, point, exponent,
+		    &pkey)) != 0)
 			goto out;
+		EVP_PKEY_free(k->pkey);
+		k->pkey = pkey;
+		pkey = NULL;
 		break;
 # endif /* OPENSSL_HAS_ECC */
 	case KEY_RSA:
-		if ((k = sshkey_new_private(type)) == NULL) {
+		if ((k = sshkey_new_private(type)) == NULL ||
+		    (n = BN_new()) == NULL || (e = BN_new()) == NULL ||
+		    (d = BN_secure_new()) == NULL ||
+		    (iqmp = BN_secure_new()) == NULL ||
+		    (p = BN_secure_new()) == NULL ||
+		    (q = BN_secure_new()) == NULL) {
 			r = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		n = BN_new();
-		e = BN_new();
-		d = BN_new();
-		iqmp = BN_new();
-		p = BN_new();
-		q = BN_new();
 		if ((r = sshbuf_get_bignum2(buf, n)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, e)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, d)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, iqmp)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, p)) != 0 ||
 		    (r = sshbuf_get_bignum2(buf, q)) != 0 ||
-		    (r = rsa_generate_additional_parameters(k->rsa)) != 0)
+		    (r = rsa_pkey(n, e, d, iqmp, p, q, &k->pkey)) != 0)
 			goto out;
-		RSA_set0_key(k->rsa, n, e, d);
-		RSA_set0_crt_params(k->rsa, NULL, NULL, iqmp);
-		RSA_set0_factors(k->rsa, p, q);
 		break;
 	case KEY_RSA_CERT_V00:
 	case KEY_RSA_CERT:
-		d = BN_new();
-		iqmp = BN_new();
-		p = BN_new();
-		q = BN_new();
+		if ((d = BN_secure_new()) == NULL ||
+		    (iqmp = BN_secure_new()) == NULL ||
+		    (p = BN_secure_new()) == NULL ||
+		    (q = BN_secure_new()) == NULL) {
+			r = SSH_ERR_ALLOC_FAIL;
+			goto out;
+		}
 		if ((r = sshbuf_get_string_direct(buf, &cert, &len)) != 0 ||
 		    (r = sshkey_from_blob(cert, len, &k)) != 0 ||
 		    (r = sshkey_add_private(k)) != 0 ||
-		    (r = sshbuf_get_bignum2(buf, d) != 0) ||
-		    (r = sshbuf_get_bignum2(buf, iqmp) != 0) ||
-		    (r = sshbuf_get_bignum2(buf, p) != 0) ||
-		    (r = sshbuf_get_bignum2(buf, q) != 0) ||
-		    (r = rsa_generate_additional_parameters(k->rsa)) != 0)
+		    (r = sshbuf_get_bignum2(buf, d)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, iqmp)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, p)) != 0 ||
+		    (r = sshbuf_get_bignum2(buf, q)) != 0)
 			goto out;
-		RSA_set0_key(k->rsa, NULL, NULL, d);
-		RSA_set0_crt_params(k->rsa, NULL, NULL, iqmp);
-		RSA_set0_factors(k->rsa, p, q);
+		/* the certified public key, now with its private half */
+		if ((r = pkey_get_bn(k->pkey, OSSL_PKEY_PARAM_RSA_N, &n)) != 0 ||
+		    (r = pkey_get_bn(k->pkey, OSSL_PKEY_PARAM_RSA_E, &e)) != 0 ||
+		    (r = rsa_pkey(n, e, d, iqmp, p, q, &pkey)) != 0)
+			goto out;
+		EVP_PKEY_free(k->pkey);
+		k->pkey = pkey;
+		pkey = NULL;
 		break;
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
@@ -2772,19 +2798,6 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 		r = SSH_ERR_KEY_TYPE_UNKNOWN;
 		goto out;
 	}
-#ifdef WITH_OPENSSL
-	/* enable blinding */
-	switch (k->type) {
-	case KEY_RSA:
-	case KEY_RSA_CERT_V00:
-	case KEY_RSA_CERT:
-		if (RSA_blinding_on(k->rsa, NULL) != 1) {
-			r = SSH_ERR_LIBCRYPTO_ERROR;
-			goto out;
-		}
-		break;
-	}
-#endif /* WITH_OPENSSL */
 	/* success */
 	r = 0;
 	if (kp != NULL) {
@@ -2795,8 +2808,21 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 	free(tname);
 	free(curve);
 #ifdef WITH_OPENSSL
-	if (exponent != NULL)
-		BN_clear_free(exponent);
+	BN_clear_free(exponent);
+	BN_free(n);
+	BN_free(e);
+	BN_clear_free(d);
+	BN_clear_free(iqmp);
+	BN_clear_free(p);
+	BN_clear_free(q);
+	BN_free(g);
+	BN_free(pub_key);
+	BN_clear_free(priv_key);
+	EVP_PKEY_free(pkey);
+# ifdef OPENSSL_HAS_ECC
+	EC_POINT_free(point);
+	EC_GROUP_free(group);
+# endif /* OPENSSL_HAS_ECC */
 #endif /* WITH_OPENSSL */
 	sshkey_free(k);
 	if (ed25519_pk != NULL) {
@@ -2828,8 +2854,7 @@ sshkey_ec_validate_public(const EC_GROUP *group, const EC_POINT *public)
 	 * We shouldn't ever hit this case because bignum_get_ecpoint()
 	 * refuses to load GF2m points.
 	 */
-	if (EC_METHOD_get_field_type(EC_GROUP_method_of(group)) !=
-	    NID_X9_62_prime_field)
+	if (EC_GROUP_get_field_type(group) != NID_X9_62_prime_field)
 		goto out;
 
 	/* Q != infinity */
@@ -2846,7 +2871,7 @@ sshkey_ec_validate_public(const EC_GROUP *group, const EC_POINT *public)
 
 	/* log2(x) > log2(order)/2, log2(y) > log2(order)/2 */
 	if (EC_GROUP_get_order(group, order, bnctx) != 1 ||
-	    EC_POINT_get_affine_coordinates_GFp(group, public,
+	    EC_POINT_get_affine_coordinates(group, public,
 	    x, y, bnctx) != 1) {
 		ret = SSH_ERR_LIBCRYPTO_ERROR;
 		goto out;
@@ -2883,7 +2908,7 @@ sshkey_ec_validate_public(const EC_GROUP *group, const EC_POINT *public)
 }
 
 int
-sshkey_ec_validate_private(const EC_KEY *key)
+sshkey_ec_validate_private(const EC_GROUP *group, const BIGNUM *exponent)
 {
 	BN_CTX *bnctx;
 	BIGNUM *order, *tmp;
@@ -2900,12 +2925,11 @@ sshkey_ec_validate_private(const EC_KEY *key)
 	}
 
 	/* log2(private) > log2(order)/2 */
-	if (EC_GROUP_get_order(EC_KEY_get0_group(key), order, bnctx) != 1) {
+	if (EC_GROUP_get_order(group, order, bnctx) != 1) {
 		ret = SSH_ERR_LIBCRYPTO_ERROR;
 		goto out;
 	}
-	if (BN_num_bits(EC_KEY_get0_private_key(key)) <=
-	    BN_num_bits(order) / 2)
+	if (BN_num_bits(exponent) <= BN_num_bits(order) / 2)
 		goto out;
 
 	/* private < order - 1 */
@@ -2913,7 +2937,7 @@ sshkey_ec_validate_private(const EC_KEY *key)
 		ret = SSH_ERR_LIBCRYPTO_ERROR;
 		goto out;
 	}
-	if (BN_cmp(EC_KEY_get0_private_key(key), tmp) >= 0)
+	if (BN_cmp(exponent, tmp) >= 0)
 		goto out;
 	ret = 0;
  out:
@@ -2942,8 +2966,7 @@ sshkey_dump_ec_point(const EC_GROUP *group, const EC_POINT *point)
 		fprintf(stderr, "%s: BN_CTX_get failed\n", __func__);
 		return;
 	}
-	if (EC_METHOD_get_field_type(EC_GROUP_method_of(group)) !=
-	    NID_X9_62_prime_field) {
+	if (EC_GROUP_get_field_type(group) != NID_X9_62_prime_field) {
 		fprintf(stderr, "%s: group is not a prime field\n", __func__);
 		return;
 	}
@@ -3447,6 +3470,9 @@ sshkey_parse_private_pem_fileblob(struct sshbuf *blob, int type,
 	struct sshkey *prv = NULL;
 	char *name = "<no key>";
 	BIO *bio = NULL;
+#ifdef OPENSSL_HAS_ECC
+	EC_GROUP *group = NULL;
+#endif /* OPENSSL_HAS_ECC */
 	int r;
 
 	*keyp = NULL;
@@ -3472,28 +3498,20 @@ sshkey_parse_private_pem_fileblob(struct sshbuf *blob, int type,
 			r = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		prv->rsa = EVP_PKEY_get1_RSA(pk);
+		prv->pkey = pk;
+		pk = NULL;
 		prv->type = KEY_RSA;
 		name = "rsa w/o comment";
-#ifdef DEBUG_PK
-		RSA_print_fp(stderr, prv->rsa, 8);
-#endif
-		if (RSA_blinding_on(prv->rsa, NULL) != 1) {
-			r = SSH_ERR_LIBCRYPTO_ERROR;
-			goto out;
-		}
 	} else if (EVP_PKEY_id(pk) == EVP_PKEY_DSA &&
 	    (type == KEY_UNSPEC || type == KEY_DSA)) {
 		if ((prv = sshkey_new(KEY_UNSPEC)) == NULL) {
 			r = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		prv->dsa = EVP_PKEY_get1_DSA(pk);
+		prv->pkey = pk;
+		pk = NULL;
 		prv->type = KEY_DSA;
 		name = "dsa w/o comment";
-#ifdef DEBUG_PK
-		DSA_print_fp(stderr, prv->dsa, 8);
-#endif
 #ifdef OPENSSL_HAS_ECC
 	} else if (EVP_PKEY_id(pk) == EVP_PKEY_EC &&
 	    (type == KEY_UNSPEC || type == KEY_ECDSA)) {
@@ -3501,22 +3519,19 @@ sshkey_parse_private_pem_fileblob(struct sshbuf *blob, int type,
 			r = SSH_ERR_ALLOC_FAIL;
 			goto out;
 		}
-		prv->ecdsa = EVP_PKEY_get1_EC_KEY(pk);
+		prv->pkey = pk;
+		pk = NULL;
 		prv->type = KEY_ECDSA;
-		prv->ecdsa_nid = sshkey_ecdsa_key_to_nid(prv->ecdsa);
+		prv->ecdsa_nid = ec_pkey_to_nid(prv->pkey);
 		if (prv->ecdsa_nid == -1 ||
 		    sshkey_curve_nid_to_name(prv->ecdsa_nid) == NULL ||
-		    sshkey_ec_validate_public(EC_KEY_get0_group(prv->ecdsa),
-		    EC_KEY_get0_public_key(prv->ecdsa)) != 0 ||
-		    sshkey_ec_validate_private(prv->ecdsa) != 0) {
+		    (group = EC_GROUP_new_by_curve_name(prv->ecdsa_nid))
+		    == NULL ||
+		    ec_pkey_validate_private(prv->pkey, group) != 0) {
 			r = SSH_ERR_INVALID_FORMAT;
 			goto out;
 		}
 		name = "ecdsa w/o comment";
-# ifdef DEBUG_PK
-		if (prv != NULL && prv->ecdsa != NULL)
-			sshkey_dump_ec_key(prv->ecdsa);
-# endif
 #endif /* OPENSSL_HAS_ECC */
 	} else {
 		r = SSH_ERR_INVALID_FORMAT;
@@ -3532,8 +3547,10 @@ sshkey_parse_private_pem_fileblob(struct sshbuf *blob, int type,
 	prv = NULL;
  out:
 	BIO_free(bio);
-	if (pk != NULL)
-		EVP_PKEY_free(pk);
+	EVP_PKEY_free(pk);
+#ifdef OPENSSL_HAS_ECC
+	EC_GROUP_free(group);
+#endif /* OPENSSL_HAS_ECC */
 	if (prv != NULL)
 		sshkey_free(prv);
 	return r;

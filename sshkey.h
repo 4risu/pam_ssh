@@ -29,8 +29,8 @@
 #include <sys/types.h>
 
 #ifdef WITH_OPENSSL
-#include <openssl/rsa.h>
-#include <openssl/dsa.h>
+#include <openssl/evp.h>
+#include <openssl/bn.h>
 # ifdef OPENSSL_HAS_ECC
 #  include <openssl/ec.h>
 # else /* OPENSSL_HAS_ECC */
@@ -102,10 +102,8 @@ struct sshkey_cert {
 struct sshkey {
 	int	 type;
 	int	 flags;
-	RSA	*rsa;
-	DSA	*dsa;
+	EVP_PKEY *pkey;		/* RSA, DSA and ECDSA keys */
 	int	 ecdsa_nid;	/* NID of curve */
-	EC_KEY	*ecdsa;
 	u_char	*ed25519_sk;
 	u_char	*ed25519_pk;
 	struct sshkey_cert *cert;
@@ -118,7 +116,6 @@ struct sshkey	*sshkey_new(int);
 int		 sshkey_add_private(struct sshkey *);
 struct sshkey	*sshkey_new_private(int);
 void		 sshkey_free(struct sshkey *);
-int		 sshkey_demote(const struct sshkey *, struct sshkey **);
 ////int		 sshkey_equal_public(const struct sshkey *,
 ////    const struct sshkey *);
 ////int		 sshkey_equal(const struct sshkey *, const struct sshkey *);
@@ -133,7 +130,6 @@ const char	*sshkey_type(const struct sshkey *);
 ////u_int		 sshkey_size(const struct sshkey *);
 
 int		 sshkey_generate(int type, u_int bits, struct sshkey **keyp);
-int		 sshkey_from_private(const struct sshkey *, struct sshkey **);
 int	 sshkey_type_from_name(const char *);
 int	 sshkey_is_cert(const struct sshkey *);
 int	 sshkey_type_is_cert(int);
@@ -141,7 +137,6 @@ int	 sshkey_type_plain(int);
 int	 sshkey_to_certified(struct sshkey *, int);
 ////int	 sshkey_drop_cert(struct sshkey *);
 int	 sshkey_certify(struct sshkey *, struct sshkey *);
-int	 sshkey_cert_copy(const struct sshkey *, struct sshkey *);
 int	 sshkey_cert_check_authority(const struct sshkey *, int, int,
     const char *, const char **);
 int	 sshkey_cert_is_legacy(const struct sshkey *);
@@ -151,10 +146,9 @@ int		 sshkey_curve_name_to_nid(const char *);
 const char *	 sshkey_curve_nid_to_name(int);
 u_int		 sshkey_curve_nid_to_bits(int);
 ////int		 sshkey_ecdsa_bits_to_nid(int);
-int		 sshkey_ecdsa_key_to_nid(EC_KEY *);
 int		 sshkey_ec_nid_to_hash_alg(int nid);
 int		 sshkey_ec_validate_public(const EC_GROUP *, const EC_POINT *);
-int		 sshkey_ec_validate_private(const EC_KEY *);
+int		 sshkey_ec_validate_private(const EC_GROUP *, const BIGNUM *);
 const char	*sshkey_ssh_name(const struct sshkey *);
 const char	*sshkey_ssh_name_plain(const struct sshkey *);
 ////int		 sshkey_names_valid2(const char *);
@@ -192,6 +186,8 @@ int	sshkey_parse_private_fileblob_type(struct sshbuf *blob, int type,
     const char *passphrase, struct sshkey **keyp, char **commentp);
 
 #ifdef SSHKEY_INTERNAL
+int pkey_verify_digest(EVP_PKEY *pkey, const u_char *sig, size_t siglen,
+    const u_char *digest, size_t dlen);
 int ssh_rsa_sign(const struct sshkey *key, u_char **sigp, size_t *lenp,
     const u_char *data, size_t datalen, u_int compat);
 int ssh_rsa_verify(const struct sshkey *key,

@@ -45,8 +45,8 @@ verify k_dsa_pem.badsig: verify: incorrect signature
 verify k_ecdsa256_pem.badsig: verify: unexpected internal error
 verify k_ecdsa384_pem.badsig: verify: unexpected internal error
 verify k_ecdsa521_pem.badsig: verify: unexpected internal error
-verify k_rsa2048_pem.badsig: verify: error in libcrypto
-verify k_rsa3072_pem.badsig: verify: error in libcrypto
+verify k_rsa2048_pem.badsig: verify: incorrect signature
+verify k_rsa3072_pem.badsig: verify: incorrect signature
 blob cert_ecdsa256_on_ecdsa384.blob: from_blob: unexpected internal error
 blob cert_ecdsa256_on_ed25519.blob: from_blob: unexpected internal error
 blob cert_ecdsa256_on_rsa3072.blob: from_blob: unexpected internal error
@@ -97,6 +97,6 @@ blob cert_ed25519_on_rsa3072.badblob: from_blob: incorrect signature
 blob cert_rsa2048_rsa-sha2-512_on_ecdsa384.badblob: from_blob: key type does not match
 blob cert_rsa2048_rsa-sha2-512_on_ed25519.badblob: from_blob: key type does not match
 blob cert_rsa2048_rsa-sha2-512_on_rsa3072.badblob: from_blob: key type does not match
-blob cert_rsa2048_ssh-rsa_on_ecdsa384.badblob: from_blob: error in libcrypto
-blob cert_rsa2048_ssh-rsa_on_ed25519.badblob: from_blob: error in libcrypto
-blob cert_rsa2048_ssh-rsa_on_rsa3072.badblob: from_blob: error in libcrypto
+blob cert_rsa2048_ssh-rsa_on_ecdsa384.badblob: from_blob: incorrect signature
+blob cert_rsa2048_ssh-rsa_on_ed25519.badblob: from_blob: incorrect signature
+blob cert_rsa2048_ssh-rsa_on_rsa3072.badblob: from_blob: incorrect signature

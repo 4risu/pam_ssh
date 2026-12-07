@@ -140,9 +140,11 @@ ssh_dss_verify(const struct sshkey *key,
 	int ret = SSH_ERR_INTERNAL_ERROR;
 	struct sshbuf *b = NULL;
 	char *ktype = NULL;
-	BIGNUM *r, *s;
+	BIGNUM *r = NULL, *s = NULL;
+	u_char *der = NULL;
+	int derlen;
 
-	if (key == NULL || key->dsa == NULL ||
+	if (key == NULL || key->pkey == NULL ||
 	    sshkey_type_plain(key->type) != KEY_DSA)
 		return SSH_ERR_INVALID_ARGUMENT;
 	if (dlen == 0)
@@ -178,27 +180,29 @@ ssh_dss_verify(const struct sshkey *key,
 		goto out;
 	}
 
-	/* parse signature */
-	if ((sig = DSA_SIG_new()) == NULL ||
-	    DSA_SIG_set0(sig, BN_new(), BN_new()) != 1) {
+	/* parse signature, into the DER form OpenSSL verifies */
+	if ((sig = DSA_SIG_new()) == NULL) {
 		ret = SSH_ERR_ALLOC_FAIL;
 		goto out;
 	}
-	r = BN_new();
-	s = BN_new();
-	if ((BN_bin2bn(sigblob, INTBLOB_LEN, r) == NULL) ||
-	    (BN_bin2bn(sigblob+ INTBLOB_LEN, INTBLOB_LEN, s) == NULL)) {
+	if ((r = BN_bin2bn(sigblob, INTBLOB_LEN, NULL)) == NULL ||
+	    (s = BN_bin2bn(sigblob + INTBLOB_LEN, INTBLOB_LEN, NULL)) == NULL ||
+	    DSA_SIG_set0(sig, r, s) != 1) {
 		ret = SSH_ERR_LIBCRYPTO_ERROR;
 		goto out;
 	}
-	DSA_SIG_set0(sig, r, s);
+	r = s = NULL;	/* owned by sig */
+	if ((derlen = i2d_DSA_SIG(sig, &der)) <= 0) {
+		ret = SSH_ERR_LIBCRYPTO_ERROR;
+		goto out;
+	}
 
 	/* sha1 the data */
 	if ((ret = ssh_digest_memory(SSH_DIGEST_SHA1, data, datalen,
 	    digest, sizeof(digest))) != 0)
 		goto out;
 
-	switch (DSA_do_verify(digest, dlen, sig, key->dsa)) {
+	switch (pkey_verify_digest(key->pkey, der, derlen, digest, dlen)) {
 	case 1:
 		ret = 0;
 		break;
@@ -214,6 +218,9 @@ ssh_dss_verify(const struct sshkey *key,
 	explicit_bzero(digest, sizeof(digest));
 	if (sig != NULL)
 		DSA_SIG_free(sig);
+	BN_free(r);
+	BN_free(s);
+	OPENSSL_free(der);
 	if (b != NULL)
 		sshbuf_free(b);
 	if (ktype != NULL)

@@ -50,7 +50,6 @@
 #include "ssh.h"
 #include "log.h"
 #include "authfile.h"
-#include "rsa.h"
 ////#include "misc.h"
 #include "atomicio.h"
 #include "sshbuf.h"

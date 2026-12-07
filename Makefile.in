@@ -167,7 +167,7 @@ am_libpamssh_la_OBJECTS = atomicio.lo authfd.lo authfile.lo base64.lo \
 	bufbn.lo buffer.lo chacha.lo cipher-chachapoly.lo \
 	cipher-ctr.lo cipher.lo cleanup.lo digest-openssl.lo \
 	ed25519.lo explicit_bzero.lo fatal.lo fe25519.lo ge25519.lo \
-	hash.lo key.lo log.lo misc.lo poly1305.lo rijndael.lo rsa.lo \
+	hash.lo key.lo log.lo misc.lo poly1305.lo rijndael.lo \
 	verify.lo sc25519.lo timingsafe_bcmp.lo \
 	sshbuf-getput-crypto.lo sshbuf-getput-basic.lo sshbuf.lo \
 	sshbuf-misc.lo ssh-ed25519.lo ssh-ecdsa.lo ssh-dss.lo \
@@ -224,10 +224,9 @@ am__depfiles_remade = $(DEPDIR)/openpam_borrow_cred.Plo \
 	./$(DEPDIR)/key.Plo ./$(DEPDIR)/log.Plo ./$(DEPDIR)/misc.Plo \
 	./$(DEPDIR)/pam_ssh.Plo ./$(DEPDIR)/pam_ssh_log.Plo \
 	./$(DEPDIR)/poly1305.Plo ./$(DEPDIR)/rijndael.Plo \
-	./$(DEPDIR)/rsa.Plo ./$(DEPDIR)/sc25519.Plo \
-	./$(DEPDIR)/ssh-dss.Plo ./$(DEPDIR)/ssh-ecdsa.Plo \
-	./$(DEPDIR)/ssh-ed25519.Plo ./$(DEPDIR)/ssh-rsa.Plo \
-	./$(DEPDIR)/sshbuf-getput-basic.Plo \
+	./$(DEPDIR)/sc25519.Plo ./$(DEPDIR)/ssh-dss.Plo \
+	./$(DEPDIR)/ssh-ecdsa.Plo ./$(DEPDIR)/ssh-ed25519.Plo \
+	./$(DEPDIR)/ssh-rsa.Plo ./$(DEPDIR)/sshbuf-getput-basic.Plo \
 	./$(DEPDIR)/sshbuf-getput-crypto.Plo \
 	./$(DEPDIR)/sshbuf-misc.Plo ./$(DEPDIR)/sshbuf.Plo \
 	./$(DEPDIR)/ssherr.Plo ./$(DEPDIR)/sshkey.Plo \
@@ -666,7 +665,7 @@ libpamssh_la_SOURCES = \
 	hash.c kex.h key.c key.h log.c log.h \
 	misc.c misc.h \
 	poly1305.c poly1305.h \
-	rijndael.c rijndael.h rsa.c rsa.h \
+	rijndael.c rijndael.h \
 	verify.c sc25519.c sc25519.h \
 	timingsafe_bcmp.c \
 	sshbuf-getput-crypto.c sshbuf-getput-basic.c sshbuf.c sshbuf-misc.c sshbuf.h \
@@ -864,7 +863,6 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pam_ssh_log.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/poly1305.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/rijndael.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/rsa.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sc25519.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ssh-dss.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ssh-ecdsa.Plo@am__quote@ # am--include-marker
@@ -1582,7 +1580,6 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/pam_ssh_log.Plo
 	-rm -f ./$(DEPDIR)/poly1305.Plo
 	-rm -f ./$(DEPDIR)/rijndael.Plo
-	-rm -f ./$(DEPDIR)/rsa.Plo
 	-rm -f ./$(DEPDIR)/sc25519.Plo
 	-rm -f ./$(DEPDIR)/ssh-dss.Plo
 	-rm -f ./$(DEPDIR)/ssh-ecdsa.Plo
@@ -1682,7 +1679,6 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/pam_ssh_log.Plo
 	-rm -f ./$(DEPDIR)/poly1305.Plo
 	-rm -f ./$(DEPDIR)/rijndael.Plo
-	-rm -f ./$(DEPDIR)/rsa.Plo
 	-rm -f ./$(DEPDIR)/sc25519.Plo
 	-rm -f ./$(DEPDIR)/ssh-dss.Plo
 	-rm -f ./$(DEPDIR)/ssh-ecdsa.Plo
