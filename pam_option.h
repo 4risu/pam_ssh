@@ -47,7 +47,7 @@ enum opt {
 struct options {
 	struct {
 		const char *name;
-		int bool;
+		int set;
 		char *arg;
 	} opt[PAM_MAX_OPTIONS];
 };
