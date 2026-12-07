@@ -87,6 +87,9 @@ static const struct keytype keytypes[] = {
 	{ "ssh-ed25519", "ED25519", KEY_ED25519, 0, 0 },
 	{ "ssh-ed25519-cert-v01@openssh.com", "ED25519-CERT",
 	    KEY_ED25519_CERT, 0, 1 },
+	{ "ssh-mldsa44-ed25519", "MLDSA44-ED25519", KEY_MLDSA44_ED25519, 0, 0 },
+	{ "ssh-mldsa44-ed25519-cert", "MLDSA44-ED25519-CERT",
+	    KEY_MLDSA44_ED25519_CERT, 0, 1 },
 #ifdef WITH_OPENSSL
 	{ "ssh-rsa", "RSA", KEY_RSA, 0, 0 },
 	{ "ssh-dss", "DSA", KEY_DSA, 0, 0 },
@@ -329,6 +332,8 @@ sshkey_type_plain(int type)
 		return KEY_ECDSA;
 	case KEY_ED25519_CERT:
 		return KEY_ED25519;
+	case KEY_MLDSA44_ED25519_CERT:
+		return KEY_MLDSA44_ED25519;
 	default:
 		return type;
 	}
@@ -786,6 +791,8 @@ sshkey_new(int type)
 	k->cert = NULL;
 	k->ed25519_sk = NULL;
 	k->ed25519_pk = NULL;
+	k->mldsa_ed25519_sk = NULL;
+	k->mldsa_ed25519_pk = NULL;
 	switch (k->type) {
 #ifdef WITH_OPENSSL
 	case KEY_RSA:
@@ -801,6 +808,8 @@ sshkey_new(int type)
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
 	case KEY_ED25519_CERT:
+	case KEY_MLDSA44_ED25519:
+	case KEY_MLDSA44_ED25519_CERT:
 		/* no need to prealloc */
 		break;
 	case KEY_UNSPEC:
@@ -839,6 +848,8 @@ sshkey_add_private(struct sshkey *k)
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
 	case KEY_ED25519_CERT:
+	case KEY_MLDSA44_ED25519:
+	case KEY_MLDSA44_ED25519_CERT:
 		/* no need to prealloc */
 		break;
 	case KEY_UNSPEC:
@@ -893,6 +904,21 @@ sshkey_free(struct sshkey *k)
 			explicit_bzero(k->ed25519_sk, ED25519_SK_SZ);
 			free(k->ed25519_sk);
 			k->ed25519_sk = NULL;
+		}
+		break;
+	case KEY_MLDSA44_ED25519:
+	case KEY_MLDSA44_ED25519_CERT:
+		if (k->mldsa_ed25519_pk) {
+			explicit_bzero(k->mldsa_ed25519_pk,
+			    MLDSA44_ED25519_PK_SZ);
+			free(k->mldsa_ed25519_pk);
+			k->mldsa_ed25519_pk = NULL;
+		}
+		if (k->mldsa_ed25519_sk) {
+			explicit_bzero(k->mldsa_ed25519_sk,
+			    MLDSA44_ED25519_SK_SZ);
+			free(k->mldsa_ed25519_sk);
+			k->mldsa_ed25519_sk = NULL;
 		}
 		break;
 	case KEY_UNSPEC:
@@ -2081,6 +2107,27 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 		key->ed25519_pk = pk;
 		pk = NULL;
 		break;
+	case KEY_MLDSA44_ED25519_CERT:
+		/* Skip nonce */
+		if (sshbuf_get_string_direct(b, NULL, NULL) != 0) {
+			ret = SSH_ERR_INVALID_FORMAT;
+			goto out;
+		}
+		/* FALLTHROUGH */
+	case KEY_MLDSA44_ED25519:
+		if ((ret = sshbuf_get_string(b, &pk, &len)) != 0)
+			goto out;
+		if (len != MLDSA44_ED25519_PK_SZ) {
+			ret = SSH_ERR_INVALID_FORMAT;
+			goto out;
+		}
+		if ((key = sshkey_new(type)) == NULL) {
+			ret = SSH_ERR_ALLOC_FAIL;
+			goto out;
+		}
+		key->mldsa_ed25519_pk = pk;
+		pk = NULL;
+		break;
 	case KEY_UNSPEC:
 		if ((key = sshkey_new(type)) == NULL) {
 			ret = SSH_ERR_ALLOC_FAIL;
@@ -2234,6 +2281,11 @@ sshkey_to_certified(struct sshkey *k, int legacy)
 		if (legacy)
 			return SSH_ERR_INVALID_ARGUMENT;
 		newtype = KEY_ED25519_CERT;
+		break;
+	case KEY_MLDSA44_ED25519:
+		if (legacy)
+			return SSH_ERR_INVALID_ARGUMENT;
+		newtype = KEY_MLDSA44_ED25519_CERT;
 		break;
 	default:
 		return SSH_ERR_INVALID_ARGUMENT;
@@ -2573,6 +2625,30 @@ sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 		    ED25519_SK_SZ)) != 0)
 			goto out;
 		break;
+	case KEY_MLDSA44_ED25519:
+		if (key->mldsa_ed25519_pk == NULL ||
+		    key->mldsa_ed25519_sk == NULL) {
+			r = SSH_ERR_INVALID_ARGUMENT;
+			goto out;
+		}
+		if ((r = sshbuf_put_string(b, key->mldsa_ed25519_pk,
+		    MLDSA44_ED25519_PK_SZ)) != 0 ||
+		    (r = sshbuf_put_string(b, key->mldsa_ed25519_sk,
+		    MLDSA44_ED25519_SK_SZ)) != 0)
+			goto out;
+		break;
+	case KEY_MLDSA44_ED25519_CERT:
+		/* Unlike Ed25519 certificates, no copy of the public key */
+		if (key->cert == NULL || sshbuf_len(key->cert->certblob) == 0 ||
+		    key->mldsa_ed25519_sk == NULL) {
+			r = SSH_ERR_INVALID_ARGUMENT;
+			goto out;
+		}
+		if ((r = sshbuf_put_stringb(b, key->cert->certblob)) != 0 ||
+		    (r = sshbuf_put_string(b, key->mldsa_ed25519_sk,
+		    MLDSA44_ED25519_SK_SZ)) != 0)
+			goto out;
+		break;
 	default:
 		r = SSH_ERR_INVALID_ARGUMENT;
 		goto out;
@@ -2793,6 +2869,41 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 		k->ed25519_pk = ed25519_pk;
 		k->ed25519_sk = ed25519_sk;
 		ed25519_pk = ed25519_sk = NULL;
+		break;
+	case KEY_MLDSA44_ED25519:
+		if ((k = sshkey_new_private(type)) == NULL) {
+			r = SSH_ERR_ALLOC_FAIL;
+			goto out;
+		}
+		if ((r = sshbuf_get_string(buf, &ed25519_pk, &pklen)) != 0 ||
+		    (r = sshbuf_get_string(buf, &ed25519_sk, &sklen)) != 0)
+			goto out;
+		if (pklen != MLDSA44_ED25519_PK_SZ ||
+		    sklen != MLDSA44_ED25519_SK_SZ) {
+			r = SSH_ERR_INVALID_FORMAT;
+			goto out;
+		}
+		k->mldsa_ed25519_pk = ed25519_pk;
+		k->mldsa_ed25519_sk = ed25519_sk;
+		ed25519_pk = ed25519_sk = NULL;
+		break;
+	case KEY_MLDSA44_ED25519_CERT:
+		/* The public key comes from the certificate only */
+		if ((r = sshbuf_get_string_direct(buf, &cert, &len)) != 0 ||
+		    (r = sshkey_from_blob(cert, len, &k)) != 0 ||
+		    (r = sshkey_add_private(k)) != 0 ||
+		    (r = sshbuf_get_string(buf, &ed25519_sk, &sklen)) != 0)
+			goto out;
+		if (k->type != type) {
+			r = SSH_ERR_KEY_CERT_MISMATCH;
+			goto out;
+		}
+		if (sklen != MLDSA44_ED25519_SK_SZ) {
+			r = SSH_ERR_INVALID_FORMAT;
+			goto out;
+		}
+		k->mldsa_ed25519_sk = ed25519_sk;
+		ed25519_sk = NULL;
 		break;
 	default:
 		r = SSH_ERR_KEY_TYPE_UNKNOWN;
@@ -3577,6 +3688,7 @@ sshkey_parse_private_fileblob_type(struct sshbuf *blob, int type,
 		    keyp, commentp);
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
+	case KEY_MLDSA44_ED25519:
 		return sshkey_parse_private2(blob, type, passphrase,
 		    keyp, commentp);
 	case KEY_UNSPEC:

@@ -504,6 +504,8 @@ ssh_add_identity_constrained(AuthenticationConnection *auth, Key *key,
 #endif
 	case KEY_ED25519:
 	case KEY_ED25519_CERT:
+	case KEY_MLDSA44_ED25519:
+	case KEY_MLDSA44_ED25519_CERT:
 		type = constrained ?
 		    SSH2_AGENTC_ADD_ID_CONSTRAINED :
 		    SSH2_AGENTC_ADD_IDENTITY;

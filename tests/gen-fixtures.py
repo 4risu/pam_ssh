@@ -49,7 +49,6 @@ def pubblob(pubfile):
 
 
 # ssh-keygen keys: OpenSSH format, and PEM and PKCS#8 where they exist
-keys = []
 for t, bits in (('rsa', 2048), ('rsa', 3072), ('ecdsa', 256), ('ecdsa', 384),
                 ('ecdsa', 521), ('ed25519', 0)):
     fmts = ['openssh'] + ([] if t == 'ed25519' else ['pem', 'pkcs8'])
@@ -61,7 +60,58 @@ for t, bits in (('rsa', 2048), ('rsa', 3072), ('ecdsa', 256), ('ecdsa', 384),
         shutil.copy(os.path.join(tmp, n), os.path.join(out, n))
         shutil.copy(os.path.join(tmp, n + '.pub'), os.path.join(out, n + '.pub'))
         save('pub_%s.blob' % n[2:], pubblob(os.path.join(tmp, n + '.pub')))
-        keys.append(n)
+
+# ML-DSA-44 + Ed25519 (OpenSSH 10.6), if ssh-keygen has it: an encrypted
+# key, an unencrypted one, and broken copies of the latter whose key fields
+# have the wrong length
+def mldsa_broken(src, mode):
+    lines = open(src).read().split('\n')
+    blob = base64.b64decode(''.join(l for l in lines
+                                    if l and not l.startswith('-----')))
+
+    def rd(b, o):
+        n = struct.unpack('>I', b[o:o + 4])[0]
+        return b[o + 4:o + 4 + n], o + 4 + n
+
+    o = len(b'openssh-key-v1\0')
+    cipher, o = rd(blob, o)
+    kdf, o = rd(blob, o)
+    kdfo, o = rd(blob, o)
+    nkeys = blob[o:o + 4]
+    pub, o = rd(blob, o + 4)
+    priv, o = rd(blob, o)
+    name, p = rd(priv, 8)
+    pk, p = rd(priv, p)
+    sk, p = rd(priv, p)
+    comment, p = rd(priv, p)
+    pk, sk = {'shortpk': (pk[:-1], sk), 'nopk': (b'', sk),
+              'shortsk': (pk, sk[:-1]), 'longsk': (pk, sk + b'\0')}[mode]
+    body = priv[:8] + st(name) + st(pk) + st(sk) + st(comment)
+    i = 1
+    while len(body) % 8:
+        body += bytes([i])
+        i += 1
+    return openssh_file(b'openssh-key-v1\0' + st(cipher) + st(kdf) +
+                        st(kdfo) + nkeys + st(pub) + st(body))
+
+
+q = subprocess.run(['ssh', '-Q', 'key'], capture_output=True).stdout.split()
+if b'ssh-mldsa44-ed25519' in q:
+    for n, pw in (('k_mldsa44-ed25519_openssh', PW),
+                  ('k_mldsa44-ed25519_plain', '')):
+        run('ssh-keygen', '-q', '-t', 'mldsa44-ed25519', '-N', pw, '-C', n,
+            '-f', os.path.join(tmp, n))
+        shutil.copy(os.path.join(tmp, n), os.path.join(out, n))
+        shutil.copy(os.path.join(tmp, n + '.pub'),
+                    os.path.join(out, n + '.pub'))
+    save('pub_mldsa44-ed25519_openssh.blob',
+         pubblob(os.path.join(tmp, 'k_mldsa44-ed25519_openssh.pub')))
+    for mode in ('shortpk', 'nopk', 'shortsk', 'longsk'):
+        save('k_mldsa44-ed25519_%s_plain' % mode, mldsa_broken(
+            os.path.join(tmp, 'k_mldsa44-ed25519_plain'), mode))
+else:
+    print('ssh-keygen lacks mldsa44-ed25519: no fixtures for it',
+          file=sys.stderr)
 
 # DSA, which OpenSSH 10 no longer generates: PEM, PKCS#8 and OpenSSH format
 dk = dsa.generate_private_key(1024)

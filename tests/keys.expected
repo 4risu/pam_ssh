@@ -23,6 +23,13 @@ ser k_ecdsa521_pkcs8: ok ecdsa-sha2-nistp521 5bde56877ffb2ff758f59249e7815d73573
 wrong passphrase k_ecdsa521_pkcs8: load: incorrect passphrase supplied to decrypt private key
 ser k_ed25519_openssh: ok ssh-ed25519 a603c746cbf312e1b1812f05fa30f5186da36afc475793911889af11fbe7c230
 wrong passphrase k_ed25519_openssh: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa44-ed25519_longsk_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa44-ed25519_nopk_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa44-ed25519_openssh: ok ssh-mldsa44-ed25519 6b7e5738b03cc921c39ee01c11e7e4c520d030dbf880e63445ecd9faf0aacf4d
+wrong passphrase k_mldsa44-ed25519_openssh: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa44-ed25519_plain: ok ssh-mldsa44-ed25519 ba1cfc0a3f3926896d5ccdbde162bbc0566748442ee97cbacafb1cabcaabff5a
+ser k_mldsa44-ed25519_shortpk_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa44-ed25519_shortsk_plain: load: incorrect passphrase supplied to decrypt private key
 ser k_rsa2048_openssh: ok ssh-rsa 97276c67b9995383fe9310d9be58599d73be0e0614ad43b7e2aefde2136ecab2
 wrong passphrase k_rsa2048_openssh: load: incorrect passphrase supplied to decrypt private key
 ser k_rsa2048_pem: ok ssh-rsa 7a10e1759d979e1f88189a1655fc14eb23dfc62da033f8f6e00a813b9d151fdb
@@ -76,6 +83,7 @@ blob pub_ecdsa521_openssh.blob: ok ecdsa-sha2-nistp521
 blob pub_ecdsa521_pem.blob: ok ecdsa-sha2-nistp521
 blob pub_ecdsa521_pkcs8.blob: ok ecdsa-sha2-nistp521
 blob pub_ed25519_openssh.blob: ok ssh-ed25519
+blob pub_mldsa44-ed25519_openssh.blob: ok ssh-mldsa44-ed25519
 blob pub_rsa2048_openssh.blob: ok ssh-rsa
 blob pub_rsa2048_pem.blob: ok ssh-rsa
 blob pub_rsa2048_pkcs8.blob: ok ssh-rsa

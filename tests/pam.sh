@@ -3,7 +3,8 @@
 # puts a test home directory over the user's own, so ~/.ssh holds the test
 # keys; the real home directory is never touched. With the right
 # passphrase the login key must authenticate and the session's agent must
-# hold both keys; with a wrong one authentication must fail.
+# hold all keys (ML-DSA too where OpenSSH supports it); with a wrong one
+# authentication must fail.
 # Skipped without pamtest (needs pam_start_confdir(), Linux-PAM 1.4),
 # ssh-add, or unprivileged user and mount namespaces (unshare).
 
@@ -27,6 +28,17 @@ cp "$fixtures/k_ecdsa384_openssh" "$tmp/home/.ssh/id_ecdsa"
 cp "$fixtures/k_rsa2048_pkcs8" "$tmp/home/.ssh/id_rsa"
 chmod 600 "$tmp/home/.ssh/id_"*
 ln -s ../id_ecdsa "$tmp/home/.ssh/login-keys.d/id_ecdsa"
+agentkeys="ecdsa-sha2-nistp384
+ssh-rsa"
+if ssh -Q key 2>/dev/null | grep -qx ssh-mldsa44-ed25519; then
+	cp "$fixtures/k_mldsa44-ed25519_openssh" \
+	    "$tmp/home/.ssh/id_mldsa44_ed25519"
+	chmod 600 "$tmp/home/.ssh/id_mldsa44_ed25519"
+	agentkeys="$agentkeys
+ssh-mldsa44-ed25519"
+fi
+LC_ALL=C; export LC_ALL	# pamtest sorts the agent's keys
+agentkeys=$(printf '%s\n' "$agentkeys" | sort)
 printf 'auth required %s\nsession required %s\n' \
     "$PAM_SSH_MODULE" "$PAM_SSH_MODULE" > "$tmp/conf/pam_ssh-test"
 
@@ -50,8 +62,7 @@ check() {	# description, output, expected output
 }
 check "right passphrase" "$(login 'test pass 1')" "authenticate: Success
 open_session: Success
-ecdsa-sha2-nistp384
-ssh-rsa
+$agentkeys
 close_session: Success"
 check "wrong passphrase" "$(login nope | head -1)" \
     "authenticate: Authentication failure"

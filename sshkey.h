@@ -63,6 +63,8 @@ enum sshkey_types {
 	KEY_ED25519_CERT,
 	KEY_RSA_CERT_V00,
 	KEY_DSA_CERT_V00,
+	KEY_MLDSA44_ED25519,
+	KEY_MLDSA44_ED25519_CERT,
 	KEY_UNSPEC
 };
 
@@ -106,11 +108,25 @@ struct sshkey {
 	int	 ecdsa_nid;	/* NID of curve */
 	u_char	*ed25519_sk;
 	u_char	*ed25519_pk;
+	u_char	*mldsa_ed25519_sk;	/* KEY_MLDSA44_ED25519 */
+	u_char	*mldsa_ed25519_pk;
 	struct sshkey_cert *cert;
 };
 
 #define	ED25519_SK_SZ	crypto_sign_ed25519_SECRETKEYBYTES
 #define	ED25519_PK_SZ	crypto_sign_ed25519_PUBLICKEYBYTES
+
+/*
+ * ssh-mldsa44-ed25519 (OpenSSH 10.6, draft-miller-sshm-mldsa44-ed25519-
+ * composite-sigs): the public key is the ML-DSA-44 public key followed by
+ * the Ed25519 one, the private key the two 32-byte seeds they come from.
+ * pam_ssh only moves these keys from the file to the agent, so no ML-DSA
+ * code is needed here.
+ */
+#define	MLDSA44_PUBLICKEYBYTES	1312
+#define	MLDSA44_SEEDBYTES	32
+#define	MLDSA44_ED25519_PK_SZ	(MLDSA44_PUBLICKEYBYTES + ED25519_PK_SZ)
+#define	MLDSA44_ED25519_SK_SZ	(MLDSA44_SEEDBYTES + 32)
 
 struct sshkey	*sshkey_new(int);
 int		 sshkey_add_private(struct sshkey *);

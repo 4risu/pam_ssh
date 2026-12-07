@@ -21,9 +21,16 @@ trap cleanup EXIT
 cp "$fixtures"/k_* "$tmp"/ && chmod 600 "$tmp"/k_* || exit 99
 cd "$tmp" || exit 99
 
+keys="k_rsa2048_openssh k_rsa2048_pem k_rsa3072_pkcs8 k_ecdsa256_openssh
+    k_ecdsa384_pem k_ecdsa521_pkcs8 k_ed25519_openssh"
+if ssh -Q key 2>/dev/null | grep -qx ssh-mldsa44-ed25519; then
+	keys="$keys k_mldsa44-ed25519_openssh"
+else
+	echo "no ssh-mldsa44-ed25519 in this OpenSSH: not testing it"
+fi
+
 fail=0
-for k in k_rsa2048_openssh k_rsa2048_pem k_rsa3072_pkcs8 \
-    k_ecdsa256_openssh k_ecdsa384_pem k_ecdsa521_pkcs8 k_ed25519_openssh; do
+for k in $keys; do
 	eval "$(ssh-agent -s -a "$tmp/agent.sock")" >/dev/null || exit 99
 	if "$KEYTEST" add "$k" nope >/dev/null; then
 		echo "FAIL $k: loaded with the wrong passphrase"; fail=1
