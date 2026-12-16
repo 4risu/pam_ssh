@@ -1037,6 +1037,7 @@ unlock_session_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
         pam_ssh_log(LOG_DEBUG, "Looking for SSH keys in '%s'.", sessiondir);
 	n = scandir(sessiondir, &keylist, &login_keys_selector, keyname_compare);
 	if (-1 == n) {
+		free(sessiondir);
 		if (ENOMEM == errno) {
 			pam_ssh_log(LOG_CRIT, "out of memory");
 			openpam_restore_cred(pamh);
@@ -1053,8 +1054,8 @@ unlock_session_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
 		/* Locate the user's private key file. */
 		if (asprintf(&path, "%s/%s", sessiondir, file) == -1) {
 			pam_ssh_log(LOG_CRIT, "out of memory");
-			free(keylist);
-                        return;
+			do free(keylist[n]); while (n--);
+			break;
 		}
 		if (PAM_SUCCESS == auth_via_key(pamh, path, file, pass, allow_blank)) {
 			pam_ssh_log(LOG_DEBUG, "SSH key '%s' decrypted.", file);
@@ -1062,6 +1063,7 @@ unlock_session_keys(pam_handle_t *pamh, const char *pass, const char *dotdir,
 			pam_ssh_log(LOG_DEBUG, "SSH key candidate '%s' failed.", file);
 		}
 		free(path); path=NULL;
+		free(keylist[n]);
 	}
         free(keylist);
         free(sessiondir);
