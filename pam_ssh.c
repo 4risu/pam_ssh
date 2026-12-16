@@ -282,26 +282,26 @@ auth_via_key(pam_handle_t *pamh, const char *path, const char *name,
 
 /*
  * Add the keys stored by auth_via_key() to the agent connected to the
- * socket provided.
+ * socket provided.  *total is the number of stored keys, *added the
+ * number the agent accepted.
  */
 
 static int
-add_keys(pam_handle_t *pamh, AuthenticationConnection *ac)
+add_keys_counted(pam_handle_t *pamh, AuthenticationConnection *ac,
+    int *added, int *total)
 {
 	char *comment;			/* private key comment */
 	char *data_name;		/* PAM state */
-	int final;			/* final return value */
 	int index;			/* for saved keys */
 	Key *key;			/* user's private key */
 	int retval;			/* from calls */
 
 	/* hand off each private key to the agent */
 
-	final = 0;
+	*added = *total = 0;
 	for (index = 0; index >= 0; index++) {
 		if (asprintf(&data_name, "ssh_private_key_%d", index) == -1) {
 			pam_ssh_log(LOG_CRIT, "out of memory");
-			ssh_close_authentication_connection(ac);
 			return PAM_SERVICE_ERR;
 		}
 		retval = pam_get_data(pamh, data_name,
@@ -311,7 +311,6 @@ add_keys(pam_handle_t *pamh, AuthenticationConnection *ac)
 			break;
 		if (asprintf(&data_name, "ssh_key_comment_%d", index) == -1) {
 			pam_ssh_log(LOG_CRIT, "out of memory");
-			ssh_close_authentication_connection(ac);
 			return PAM_SERVICE_ERR;
 		}
 		retval = pam_get_data(pamh, data_name,
@@ -319,12 +318,26 @@ add_keys(pam_handle_t *pamh, AuthenticationConnection *ac)
 		free(data_name);
 		if (retval != PAM_SUCCESS)
 			break;
-		retval = ssh_add_identity_constrained(ac, key, comment, 0, 0);
-		if (!final)
-			final = retval;
+		++*total;
+		if (ssh_add_identity_constrained(ac, key, comment, 0, 0))
+			++*added;
+		else
+			pam_ssh_log(LOG_ERR, "agent refused key '%s'", comment);
 	}
 
-	return final ? PAM_SUCCESS : PAM_SESSION_ERR;
+	return PAM_SUCCESS;
+}
+
+static int
+add_keys(pam_handle_t *pamh, AuthenticationConnection *ac)
+{
+	int added, total;		/* key counts */
+	int retval;			/* from calls */
+
+	if ((retval = add_keys_counted(pamh, ac, &added, &total))
+	    != PAM_SUCCESS)
+		return retval;
+	return added ? PAM_SUCCESS : PAM_SESSION_ERR;
 }
 
 static int
