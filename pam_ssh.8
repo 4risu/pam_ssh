@@ -32,7 +32,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd January 14, 2019
+.Dd December 16, 2026
 .Dt PAM_SSH 8
 .Sh NAME
 .Nm pam_ssh
@@ -182,7 +182,16 @@ keep in mind that the SSH agent may place itself
 SSH keys with protocol 1 before
 SSH keys with protocol 2.
 .Pp
-The following option may be passed to the session management module:
+With the
+.Cm agent_sock
+option, the session management component starts no agent:
+it passes the keys to an SSH agent that is already listening on
+a fixed socket,
+for instance one that the user's service manager starts on demand
+through socket activation,
+and leaves that agent running when the session ends.
+.Pp
+The following options may be passed to the session management module:
 .\".Bl -tag -width ".Cm use_first_pass"
 .Bl -tag -width Ds -compact
 .It Cm debug
@@ -190,7 +199,78 @@ The following option may be passed to the session management module:
 debugging information at
 .Dv LOG_DEBUG
 level.
+.It Cm agent_sock Ns = Ns Ar path
+Pass the keys to the SSH agent listening at
+.Ar path
+instead of launching an agent,
+and set only
+.Ev SSH_AUTH_SOCK ,
+to
+.Ar path ,
+not
+.Ev SSH_AGENT_PID .
+The agent is not stopped when the session ends.
+In
+.Ar path ,
+.Ql \&%h
+stands for the user's home directory
+(from the password database, not
+.Ev HOME ) ,
+.Ql \&%u
+for the user name,
+.Ql \&%U
+for the numeric user ID,
+.Ql \&%t
+for
+.Pa /run/user/ Ns Ar uid ,
+and
+.Ql \&%%
+for a percent sign.
+The expanded path must be absolute.
+.Pp
+The keys are passed by a process that runs as the user,
+with no other privileges.
+It refuses the socket,
+and sets no environment variable,
+unless
+.Ar path
+is a socket owned by the user and not a symbolic link,
+the directory containing it is owned by the user
+and not writable by group or others,
+and the process listening on it runs as the user.
+If the socket does not exist yet or refuses connections,
+as it may while the user's service manager starts,
+it tries again four times, 100 milliseconds apart;
+it gives up if the agent does not answer within 10 seconds.
+When the socket cannot be used, the module logs why and returns
+.Dv PAM_IGNORE .
+.It Cm agent_sock_fallback
+When the socket given with
+.Cm agent_sock
+cannot be used, launch an SSH agent as without
+.Cm agent_sock .
 .El
+.Pp
+With a socket-activated agent of the user's
+.Xr systemd 1
+service manager, put
+.Nm
+after
+.Pa pam_systemd
+in the session stack, so that the service manager has been started:
+.Bd -literal -offset indent
+session optional pam_systemd.so
+session optional pam_ssh.so agent_sock=%h/.ssh/agent.sock
+.Ed
+.Pp
+The variables a PAM module sets go to the login session's processes,
+not to the user's service manager:
+programs that the service manager starts need
+.Ev SSH_AUTH_SOCK
+from
+.Xr environment.d 5
+or
+.Ql systemctl --user import-environment .
 .Sh INFORMATION LEAKS
 Be careful with the using the
 .Cm try_first_pass
@@ -261,6 +341,7 @@ to the lauched SSH agent.
 .Xr ssh-agent 1 ,
 .Xr ssh-add 1 ,
 .Xr ssh-keygen 1 ,
+.Xr systemd.socket 5 ,
 .Xr syslog 3 ,
 .Xr pam.conf 5 ,
 .Xr pam.d 5 ,

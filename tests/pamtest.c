@@ -54,7 +54,8 @@ main(int argc, char **argv)
 	fflush(stdout);
 	if ((sock = pam_getenv(h, "SSH_AUTH_SOCK")) != NULL) {
 		snprintf(cmd, sizeof(cmd),
-		    "SSH_AUTH_SOCK='%s' ssh-add -L | cut -d' ' -f1 | sort", sock);
+		    "SSH_AUTH_SOCK='%s' ssh-add -L |"
+		    " grep -v '^The agent has no' | cut -d' ' -f1 | sort", sock);
 		if (system(cmd) == -1)
 			perror("ssh-add");
 	}

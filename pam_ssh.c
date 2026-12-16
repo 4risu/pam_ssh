@@ -45,6 +45,8 @@
 #include <sys/param.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <config.h>
 #if HAVE_SYS_WAIT_H
 # include <sys/wait.h>
@@ -119,6 +121,8 @@
 #define ENV_SOCKET_SUFFIX "_AUTH_SOCK"
 #define PAM_OPT_BLANK_PASSPHRASE_NAME	"allow_blank_passphrase"
 #define PAM_OPT_NULLOK_NAME "nullok"
+#define PAM_OPT_AGENT_SOCK_NAME "agent_sock"
+#define PAM_OPT_AGENT_SOCK_FALLBACK_NAME "agent_sock_fallback"
 #define SSH_DIR ".ssh"
 #define SSH_LOGIN_KEYS_DIR   "login-keys.d"
 #define SSH_SESSION_KEYS_DIR "session-keys.d"
@@ -126,16 +130,20 @@
 enum {
 #if HAVE_OPENPAM || HAVE_PAM_STRUCT_OPTIONS || !HAVE_PAM_STD_OPTION
 	PAM_OPT_BLANK_PASSPHRASE = PAM_OPT_STD_MAX,
-	PAM_OPT_NULLOK
+	PAM_OPT_NULLOK,
 #else
 	PAM_OPT_BLANK_PASSPHRASE,
-	PAM_OPT_NULLOK
+	PAM_OPT_NULLOK,
 #endif
+	PAM_OPT_AGENT_SOCK,
+	PAM_OPT_AGENT_SOCK_FALLBACK
 };
 
 static struct opttab other_options[] = {
 	{ PAM_OPT_BLANK_PASSPHRASE_NAME,	PAM_OPT_BLANK_PASSPHRASE },
 	{ PAM_OPT_NULLOK_NAME,	                PAM_OPT_NULLOK },
+	{ PAM_OPT_AGENT_SOCK_NAME,		PAM_OPT_AGENT_SOCK },
+	{ PAM_OPT_AGENT_SOCK_FALLBACK_NAME,	PAM_OPT_AGENT_SOCK_FALLBACK },
 	{ NULL, 0 }
 };
 
@@ -529,6 +537,401 @@ read_write_agent_env(pam_handle_t *pamh,
 	}
 
 	return PAM_SUCCESS;
+}
+
+/*
+ * Static agent socket (agent_sock=PATH): add the keys to an agent that
+ * is already running, or that the user's service manager starts on
+ * demand, instead of starting one.
+ */
+
+#define AGENT_SOCK_TRIES	5	/* connect attempts */
+#define AGENT_SOCK_DELAY_MS	100	/* between attempts */
+#define AGENT_SOCK_TIMEOUT	10	/* seconds for the whole exchange */
+
+/* what the child reports to the parent */
+struct agent_sock_result {
+	int status;
+	int added;			/* keys the agent accepted */
+	int total;			/* keys decrypted in the auth phase */
+};
+
+enum {
+	AGENT_SOCK_OK = 1,
+	AGENT_SOCK_UNSAFE,		/* refused: not the user's socket */
+	AGENT_SOCK_UNREACHABLE,		/* nothing listening */
+	AGENT_SOCK_ERROR
+};
+
+/*
+ * Expand %h (home directory), %u (user name), %U (uid), %t
+ * (/run/user/<uid>) and %% in the agent_sock template.  The result must
+ * be an absolute path that fits in sun_path.
+ */
+
+static char *
+expand_agent_sock(const char *tmpl, const struct passwd *pwent)
+{
+	struct sockaddr_un sun;		/* for the size of sun_path */
+	char buf[sizeof(sun.sun_path)];	/* expanded path */
+	char num[32];			/* formatted uid */
+	const char *ins;		/* expansion of one token */
+	const char *p;			/* scratch */
+	size_t len, n;			/* lengths */
+
+	len = 0;
+	for (p = tmpl; *p; p++) {
+		if (*p != '%') {
+			ins = p;
+			n = 1;
+		} else {
+			switch (*++p) {
+			case 'h':
+				ins = pwent->pw_dir;
+				break;
+			case 'u':
+				ins = pwent->pw_name;
+				break;
+			case 'U':
+				snprintf(num, sizeof(num), "%lu",
+				    (unsigned long)pwent->pw_uid);
+				ins = num;
+				break;
+			case 't':
+				snprintf(num, sizeof(num), "/run/user/%lu",
+				    (unsigned long)pwent->pw_uid);
+				ins = num;
+				break;
+			case '%':
+				ins = "%";
+				break;
+			default:
+				pam_ssh_log(LOG_ERR, "agent_sock: unknown "
+				    "token %%%c", *p ? *p : ' ');
+				return NULL;
+			}
+			n = strlen(ins);
+		}
+		if (n >= sizeof(buf) - len) {
+			pam_ssh_log(LOG_ERR, "agent_sock: path too long "
+			    "for a socket");
+			return NULL;
+		}
+		memcpy(buf + len, ins, n);
+		len += n;
+	}
+	buf[len] = '\0';
+	if (buf[0] != '/') {
+		pam_ssh_log(LOG_ERR, "agent_sock: %s: not an absolute path",
+		    buf);
+		return NULL;
+	}
+	return strdup(buf);
+}
+
+/*
+ * Check that path is a socket owned by uid, not a symbolic link, in a
+ * directory owned by uid that only uid can write.  Returns 0 if so,
+ * AGENT_SOCK_UNREACHABLE if the socket does not exist (yet), and
+ * AGENT_SOCK_UNSAFE otherwise.
+ */
+
+static int
+check_agent_sock(const char *path, uid_t uid)
+{
+	char *dir;			/* parent directory */
+	char *slash;			/* last / in dir */
+	struct stat sb;			/* of socket and directory */
+
+	if (lstat(path, &sb) == -1) {
+		if (errno == ENOENT)
+			return AGENT_SOCK_UNREACHABLE;
+		pam_ssh_log(LOG_ERR, "agent_sock: %s: %m", path);
+		return AGENT_SOCK_UNSAFE;
+	}
+	if (S_ISLNK(sb.st_mode)) {
+		pam_ssh_log(LOG_ERR, "agent_sock: %s is a symbolic link",
+		    path);
+		return AGENT_SOCK_UNSAFE;
+	}
+	if (!S_ISSOCK(sb.st_mode)) {
+		pam_ssh_log(LOG_ERR, "agent_sock: %s is not a socket", path);
+		return AGENT_SOCK_UNSAFE;
+	}
+	if (sb.st_uid != uid) {
+		pam_ssh_log(LOG_ERR, "agent_sock: %s is owned by uid %lu, "
+		    "not %lu", path, (unsigned long)sb.st_uid,
+		    (unsigned long)uid);
+		return AGENT_SOCK_UNSAFE;
+	}
+
+	if (!(dir = strdup(path))) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		return AGENT_SOCK_ERROR;
+	}
+	slash = strrchr(dir, '/');	/* path is absolute */
+	if (slash == dir)
+		slash[1] = '\0';
+	else
+		*slash = '\0';
+	if (stat(dir, &sb) == -1) {
+		pam_ssh_log(LOG_ERR, "agent_sock: %s: %m", dir);
+		free(dir);
+		return AGENT_SOCK_UNSAFE;
+	}
+	if (sb.st_uid != uid || (sb.st_mode & (S_IWGRP | S_IWOTH))) {
+		pam_ssh_log(LOG_ERR, "agent_sock: directory %s must be "
+		    "owned by uid %lu and not writable by group or others",
+		    dir, (unsigned long)uid);
+		free(dir);
+		return AGENT_SOCK_UNSAFE;
+	}
+	free(dir);
+	return 0;
+}
+
+/* Check that the process listening on the socket runs as uid. */
+
+static int
+check_agent_peer(int fd, uid_t uid)
+{
+#ifdef SO_PEERCRED
+	struct ucred cred;		/* peer credentials */
+	socklen_t len;			/* of cred */
+
+	len = sizeof(cred);
+	if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) == -1) {
+		pam_ssh_log(LOG_ERR, "agent_sock: SO_PEERCRED: %m");
+		return -1;
+	}
+	if (cred.uid != uid) {
+		pam_ssh_log(LOG_ERR, "agent_sock: agent runs as uid %lu, "
+		    "not %lu", (unsigned long)cred.uid, (unsigned long)uid);
+		return -1;
+	}
+	return 0;
+#else
+	uid_t euid;			/* peer's effective uid */
+	gid_t egid;			/* peer's effective gid */
+
+	if (getpeereid(fd, &euid, &egid) == -1) {
+		pam_ssh_log(LOG_ERR, "agent_sock: getpeereid: %m");
+		return -1;
+	}
+	if (euid != uid) {
+		pam_ssh_log(LOG_ERR, "agent_sock: agent runs as uid %lu, "
+		    "not %lu", (unsigned long)euid, (unsigned long)uid);
+		return -1;
+	}
+	return 0;
+#endif
+}
+
+/*
+ * The child's side: as the user, check the socket, connect (retrying
+ * while the socket is missing or refuses connections, as it may while
+ * the user's service manager is starting), check the peer and add the
+ * keys.
+ */
+
+static void
+agent_sock_child(pam_handle_t *pamh, const char *path,
+    const struct passwd *pwent, struct agent_sock_result *res)
+{
+	AuthenticationConnection *ac;	/* connection to the agent */
+	struct timespec delay;		/* between attempts */
+	int attempt;			/* connect attempts */
+	int r;				/* from calls */
+
+	delay.tv_sec = 0;
+	delay.tv_nsec = AGENT_SOCK_DELAY_MS * 1000000L;
+	ac = NULL;
+	for (attempt = 1; ; attempt++) {
+		if ((r = check_agent_sock(path, pwent->pw_uid)) != 0 &&
+		    r != AGENT_SOCK_UNREACHABLE) {
+			res->status = r;
+			return;
+		}
+		if (r == 0) {
+			if ((ac = ssh_get_authentication_connection_authsocket(
+			    path)))
+				break;
+			if (errno != ECONNREFUSED && errno != ENOENT &&
+			    errno != EAGAIN) {
+				pam_ssh_log(LOG_ERR, "agent_sock: %s: %m",
+				    path);
+				res->status = AGENT_SOCK_UNREACHABLE;
+				return;
+			}
+		}
+		if (attempt == AGENT_SOCK_TRIES) {
+			pam_ssh_log(LOG_ERR, "agent_sock: no agent at %s",
+			    path);
+			res->status = AGENT_SOCK_UNREACHABLE;
+			return;
+		}
+		pam_ssh_log(LOG_DEBUG, "agent_sock: %s not ready, retrying",
+		    path);
+		nanosleep(&delay, NULL);
+	}
+
+	if (check_agent_peer(ac->fd, pwent->pw_uid) != 0) {
+		ssh_close_authentication_connection(ac);
+		res->status = AGENT_SOCK_UNSAFE;
+		return;
+	}
+	if (add_keys_counted(pamh, ac, &res->added, &res->total)
+	    != PAM_SUCCESS) {
+		ssh_close_authentication_connection(ac);
+		res->status = AGENT_SOCK_ERROR;
+		return;
+	}
+	ssh_close_authentication_connection(ac);
+	res->status = AGENT_SOCK_OK;
+}
+
+/*
+ * Add the keys to the agent at path in a child process that runs as the
+ * user, with all privileges dropped for good, and gives up after
+ * AGENT_SOCK_TIMEOUT seconds: a socket-activated agent that never
+ * starts must not hang the login.  Returns one of AGENT_SOCK_*.
+ */
+
+static int
+use_agent_sock(pam_handle_t *pamh, const char *path,
+    const struct passwd *pwent, int *added, int *total)
+{
+	struct agent_sock_result res;	/* from the child */
+	pid_t child_pid;		/* child process */
+	int child_pipe[2];		/* result from the child */
+	int child_status;		/* child exit status */
+	sigset_t sigmask;		/* to unblock signals */
+	ssize_t n;			/* from read() */
+
+	if (pipe(child_pipe) < 0) {
+		pam_ssh_log(LOG_ERR, "pipe: %m");
+		return AGENT_SOCK_ERROR;
+	}
+	switch (child_pid = fork()) {
+	case -1:
+		pam_ssh_log(LOG_ERR, "fork: %m");
+		close(child_pipe[0]);
+		close(child_pipe[1]);
+		return AGENT_SOCK_ERROR;
+	case 0:
+		close(child_pipe[0]);
+		signal(SIGALRM, SIG_DFL);
+		sigemptyset(&sigmask);
+		sigprocmask(SIG_SETMASK, &sigmask, NULL);
+		alarm(AGENT_SOCK_TIMEOUT);
+
+		/* drop privileges for good, as start_ssh_agent() does */
+		if (getuid() == 0 || geteuid() == 0) {
+			openpam_restore_cred(pamh);
+			if (initgroups(pwent->pw_name, pwent->pw_gid) == -1 ||
+			    setgid(pwent->pw_gid) == -1 ||
+			    setuid(pwent->pw_uid) == -1) {
+				pam_ssh_log(LOG_ERR, "can't drop privileges: "
+				    "%m");
+				_exit(EX_NOPERM);
+			}
+		}
+		if (getuid() != pwent->pw_uid || geteuid() != pwent->pw_uid) {
+			pam_ssh_log(LOG_ERR, "agent_sock: not running as "
+			    "uid %lu", (unsigned long)pwent->pw_uid);
+			_exit(EX_NOPERM);
+		}
+
+		memset(&res, 0, sizeof(res));
+		agent_sock_child(pamh, path, pwent, &res);
+		if (write(child_pipe[1], &res, sizeof(res)) != sizeof(res))
+			_exit(EX_OSERR);
+		_exit(0);
+		/* NOTREACHED */
+	}
+
+	close(child_pipe[1]);
+	do {
+		n = read(child_pipe[0], &res, sizeof(res));
+	} while (n == -1 && errno == EINTR);
+	close(child_pipe[0]);
+	child_status = 0;
+	if (waitpid_intr(child_pid, &child_status, 0) == -1 &&
+	    errno != ECHILD)
+		pam_ssh_log(LOG_ERR, "waitpid: %m");
+	if (n != sizeof(res)) {
+		if (WIFSIGNALED(child_status) &&
+		    WTERMSIG(child_status) == SIGALRM) {
+			pam_ssh_log(LOG_ERR, "agent_sock: %s: no answer in "
+			    "%d seconds", path, AGENT_SOCK_TIMEOUT);
+			return AGENT_SOCK_UNREACHABLE;
+		}
+		pam_ssh_log(LOG_ERR, "agent_sock: child failed");
+		return AGENT_SOCK_ERROR;
+	}
+	*added = res.added;
+	*total = res.total;
+	return res.status;
+}
+
+/*
+ * Session phase with agent_sock: add the keys to the agent at the
+ * expanded path and export SSH_AUTH_SOCK.  Returns -1 when an agent
+ * should be started instead (agent_sock_fallback), else a PAM result.
+ * On anything but fallback, the expanded path is saved as
+ * "ssh_agent_sock" so that pam_sm_close_session() leaves the agent
+ * alone.
+ */
+
+static int
+open_session_agent_sock(pam_handle_t *pamh, const char *tmpl,
+    const struct passwd *pwent, int fallback)
+{
+	char *env;			/* SSH_AUTH_SOCK=path */
+	char *path;			/* expanded socket path */
+	int added, total;		/* key counts */
+	int retval;			/* from calls */
+	int status;			/* from use_agent_sock() */
+
+	added = total = 0;
+	if ((path = expand_agent_sock(tmpl, pwent)))
+		status = use_agent_sock(pamh, path, pwent, &added, &total);
+	else
+		status = AGENT_SOCK_UNSAFE;
+
+	if (status != AGENT_SOCK_OK && fallback) {
+		pam_ssh_log(LOG_NOTICE, "agent_sock: starting an agent "
+		    "instead");
+		free(path);
+		return -1;
+	}
+	if (!path && !(path = strdup(tmpl))) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		return PAM_SERVICE_ERR;
+	}
+	if ((retval = pam_set_data(pamh, "ssh_agent_sock", path,
+	    ssh_cleanup)) != PAM_SUCCESS) {
+		free(path);
+		return retval;
+	}
+	if (status != AGENT_SOCK_OK)
+		return PAM_IGNORE;
+
+	pam_ssh_log(LOG_DEBUG, "agent_sock: %s: %d of %d keys added", path,
+	    added, total);
+	if (asprintf(&env, "SSH_AUTH_SOCK=%s", path) == -1) {
+		pam_ssh_log(LOG_CRIT, "out of memory");
+		return PAM_SERVICE_ERR;
+	}
+	retval = pam_putenv(pamh, env);
+	free(env);
+	if (retval != PAM_SUCCESS)
+		return retval;
+	/* no agent of ours to point at */
+	if (pam_getenv(pamh, "SSH_AGENT_PID"))
+		pam_putenv(pamh, "SSH_AGENT_PID");
+
+	return (total && !added) ? PAM_SESSION_ERR : PAM_SUCCESS;
 }
 
 static int
@@ -938,6 +1341,8 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	const char *tty_raw;		/* raw tty or display name */
 	char *tty_nodir;		/* tty without / chars */
 	int attempt;      /* No. of attempt to contact agent */
+	char *sock_tmpl;		/* agent_sock option */
+	int sock_fallback;		/* agent_sock_fallback option */
 	const char *user;               /* username */
 	struct options options;         /* PAM options */
 	struct stat sb;                 /* to check for existing .ssh */
@@ -950,8 +1355,17 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	else
 		log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV, 0);
 	pam_ssh_log(LOG_DEBUG, "open session");
+	if (pam_test_option(&options, PAM_OPT_AGENT_SOCK, &sock_tmpl) &&
+	    !(sock_tmpl && *sock_tmpl))
+		pam_ssh_log(LOG_ERR, "agent_sock needs a path: "
+		    "agent_sock=PATH");
+	sock_fallback = pam_test_option(&options, PAM_OPT_AGENT_SOCK_FALLBACK,
+	    NULL);
 #else
 	log_init(MODULE_NAME, SYSLOG_LEVEL_ERROR, SYSLOG_FACILITY_AUTHPRIV, 0);
+	sock_tmpl = (char *)openpam_get_option(pamh, PAM_OPT_AGENT_SOCK_NAME);
+	sock_fallback = openpam_get_option(pamh,
+	    PAM_OPT_AGENT_SOCK_FALLBACK_NAME) != NULL;
 #endif
 
 	if ((retval = pam_get_user(pamh, &user, NULL)) != PAM_SUCCESS) {
@@ -968,6 +1382,19 @@ pam_sm_open_session(pam_handle_t *pamh, int flags,
 	if (retval != PAM_SUCCESS && retval != PAM_PERM_DENIED) {
 		pam_ssh_log(LOG_ERR, "can't drop privileges: %m");
 		return retval;
+	}
+
+	/* use the agent at a fixed socket if configured */
+
+	if (sock_tmpl && !*sock_tmpl)
+		sock_tmpl = NULL;
+	if (sock_tmpl) {
+		retval = open_session_agent_sock(pamh, sock_tmpl, pwent,
+		    sock_fallback);
+		if (retval != -1) {
+			openpam_restore_cred(pamh);
+			return retval;
+		}
 	}
 
 	/*
@@ -1181,6 +1608,15 @@ pam_sm_close_session(pam_handle_t *pamh, int flags __unused,
 	if (retval != PAM_SUCCESS && retval != PAM_PERM_DENIED) {
 		pam_ssh_log(LOG_ERR, "can't drop privileges: %m");
 		return retval;
+	}
+
+	/* an agent at a fixed socket (agent_sock) is not ours to stop */
+
+	if (pam_get_data(pamh, "ssh_agent_sock", (const void **)(void *)&env_file)
+	    == PAM_SUCCESS && env_file) {
+		pam_ssh_log(LOG_DEBUG, "agent at %s left running", env_file);
+		openpam_restore_cred(pamh);
+		return PAM_SUCCESS;
 	}
 
 	if (pam_get_data(pamh, "ssh_agent_env_session",

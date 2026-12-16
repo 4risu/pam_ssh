@@ -101,6 +101,34 @@ authenticate the user if this passphrase decrypts any of the SSH keys
 in $HOME/.ssh/login-keys.d/.
 
 
+Using an agent that is already running
+--------------------------------------
+
+By default the session module starts an ssh-agent for the session and
+stops it when the session ends.  To use an agent with a fixed socket
+instead, for instance a socket-activated ssh-agent of the user's systemd
+service manager, give the socket's path:
+
+  ...
+  session optional pam_systemd.so
+  session optional pam_ssh.so agent_sock=%h/.ssh/agent.sock
+  ...
+
+%h is the home directory, %u the user name, %U the uid, %t
+/run/user/<uid>, %% a percent sign.  pam_ssh then starts no agent, sets
+only SSH_AUTH_SOCK, and leaves the agent running when the session ends.
+It only uses a socket owned by the user, not a symbolic link, in a
+directory that only the user can write, with an agent that runs as the
+user; otherwise it logs why and does nothing.  It waits a little for a
+socket that is not there yet, so put it after pam_systemd.  Add
+agent_sock_fallback to start an agent as usual when the socket cannot be
+used.
+
+The user's systemd service manager does not see variables set by PAM
+modules: set SSH_AUTH_SOCK for it in ~/.config/environment.d/ or with
+"systemctl --user import-environment".
+
+
 See also "man pam_ssh", and
 http://content.hccfl.edu/pollock/AUnix2/PAM-Help.htm for a good
 introduction to PAM.

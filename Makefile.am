@@ -75,7 +75,8 @@ if HAVE_PAM_START_CONFDIR
 check_PROGRAMS			+= tests/pamtest
 tests_pamtest_LDADD		= -lpam
 endif
-TESTS				= tests/keys.sh tests/agent.sh tests/pam.sh
+TESTS				= tests/keys.sh tests/agent.sh tests/pam.sh \
+				  tests/agent-sock.sh
 AM_TESTS_ENVIRONMENT		= KEYTEST=$(abs_builddir)/tests/keytest \
 				  PAMTEST=$(abs_builddir)/tests/pamtest \
 				  PAM_SSH_MODULE=$(abs_builddir)/.libs/pam_ssh.so; \
