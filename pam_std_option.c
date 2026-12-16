@@ -102,8 +102,9 @@ pam_std_option(struct options *options, struct opttab other_options[],
 			else if (strncmp(argv[j], options->opt[i].name, arglen)
 			    == 0 && argv[j][arglen] == '=')  {
 				options->opt[i].set = 1;
+				/* argv outlives the module call */
 				options->opt[i].arg
-				    = strdup(&argv[j][arglen + 1]);
+				    = (char *)&argv[j][arglen + 1];
 				found = 1;
 				break;
 			}
