@@ -61,10 +61,12 @@ for t, bits in (('rsa', 2048), ('rsa', 3072), ('ecdsa', 256), ('ecdsa', 384),
         shutil.copy(os.path.join(tmp, n + '.pub'), os.path.join(out, n + '.pub'))
         save('pub_%s.blob' % n[2:], pubblob(os.path.join(tmp, n + '.pub')))
 
-# ML-DSA-44 + Ed25519 (OpenSSH 10.6), if ssh-keygen has it: an encrypted
-# key, an unencrypted one, and broken copies of the latter whose key fields
-# have the wrong length
-def mldsa_broken(src, mode):
+# ML-DSA hybrids, those that ssh-keygen has (ML-DSA-44 + Ed25519: OpenSSH
+# 10.6; ML-DSA-87 + P-384: later): an encrypted key, an unencrypted one, and
+# broken copies of the latter
+def mldsa_edit(src, change):
+    """The unencrypted key file src with its type name, public and private
+    part replaced by change(name, pk, sk)"""
     lines = open(src).read().split('\n')
     blob = base64.b64decode(''.join(l for l in lines
                                     if l and not l.startswith('-----')))
@@ -84,8 +86,7 @@ def mldsa_broken(src, mode):
     pk, p = rd(priv, p)
     sk, p = rd(priv, p)
     comment, p = rd(priv, p)
-    pk, sk = {'shortpk': (pk[:-1], sk), 'nopk': (b'', sk),
-              'shortsk': (pk, sk[:-1]), 'longsk': (pk, sk + b'\0')}[mode]
+    name, pk, sk = change(name, pk, sk)
     body = priv[:8] + st(name) + st(pk) + st(sk) + st(comment)
     i = 1
     while len(body) % 8:
@@ -95,23 +96,33 @@ def mldsa_broken(src, mode):
                         st(kdfo) + nkeys + st(pub) + st(body))
 
 
+broken = {'shortpk': lambda name, pk, sk: (name, pk[:-1], sk),
+          'nopk': lambda name, pk, sk: (name, b'', sk),
+          'shortsk': lambda name, pk, sk: (name, pk, sk[:-1]),
+          'longsk': lambda name, pk, sk: (name, pk, sk + b'\0')}
+# the P-384 half is itself a point and a number: also bytes after the point,
+# a point off the curve, and no number at all after part of the seed
+broken87 = {'longpk': lambda name, pk, sk: (name, pk + b'\0', sk),
+            'badpoint': lambda name, pk, sk:
+                (name, pk[:-1] + bytes([pk[-1] ^ 1]), sk),
+            'shortseed': lambda name, pk, sk: (name, pk, sk[:31])}
 q = subprocess.run(['ssh', '-Q', 'key'], capture_output=True).stdout.split()
-if b'ssh-mldsa44-ed25519' in q:
-    for n, pw in (('k_mldsa44-ed25519_openssh', PW),
-                  ('k_mldsa44-ed25519_plain', '')):
-        run('ssh-keygen', '-q', '-t', 'mldsa44-ed25519', '-N', pw, '-C', n,
+for t, modes in (('mldsa44-ed25519', broken),
+                 ('mldsa87-p384', {**broken, **broken87})):
+    if b'ssh-' + t.encode() not in q:
+        print('ssh-keygen lacks %s: no fixtures for it' % t, file=sys.stderr)
+        continue
+    for n, pw in (('k_%s_openssh' % t, PW), ('k_%s_plain' % t, '')):
+        run('ssh-keygen', '-q', '-t', t, '-N', pw, '-C', n,
             '-f', os.path.join(tmp, n))
         shutil.copy(os.path.join(tmp, n), os.path.join(out, n))
         shutil.copy(os.path.join(tmp, n + '.pub'),
                     os.path.join(out, n + '.pub'))
-    save('pub_mldsa44-ed25519_openssh.blob',
-         pubblob(os.path.join(tmp, 'k_mldsa44-ed25519_openssh.pub')))
-    for mode in ('shortpk', 'nopk', 'shortsk', 'longsk'):
-        save('k_mldsa44-ed25519_%s_plain' % mode, mldsa_broken(
-            os.path.join(tmp, 'k_mldsa44-ed25519_plain'), mode))
-else:
-    print('ssh-keygen lacks mldsa44-ed25519: no fixtures for it',
-          file=sys.stderr)
+    save('pub_%s_openssh.blob' % t,
+         pubblob(os.path.join(tmp, 'k_%s_openssh.pub' % t)))
+    for mode, change in modes.items():
+        save('k_%s_%s_plain' % (t, mode),
+             mldsa_edit(os.path.join(tmp, 'k_%s_plain' % t), change))
 
 # DSA, which OpenSSH 10 no longer generates: PEM, PKCS#8 and OpenSSH format
 dk = dsa.generate_private_key(1024)
@@ -181,6 +192,21 @@ for ca, alg in (('k_rsa2048_openssh', 'ssh-rsa'),
         bad = bytearray(b)
         bad[-10] ^= 1
         save(tag + '.badblob', bytes(bad))
+
+# an ML-DSA-87 + P-384 certificate, alone and in a private key file, which
+# ssh-keygen does not write: the agent gets such keys in this form
+if b'ssh-mldsa87-p384' in q:
+    n = 'k_mldsa87-p384_plain'
+    run('ssh-keygen', '-q', '-s', os.path.join(tmp, 'k_ed25519_openssh'),
+        '-P', PW, '-I', 'id', '-n', 'u', os.path.join(tmp, n + '.pub'))
+    b = pubblob(os.path.join(tmp, n + '-cert.pub'))
+    save('cert_ed25519_on_mldsa87-p384.blob', b)
+    bad = bytearray(b)
+    bad[-10] ^= 1
+    save('cert_ed25519_on_mldsa87-p384.badblob', bytes(bad))
+    save('k_mldsa87-p384_cert_plain', mldsa_edit(
+        os.path.join(tmp, n),
+        lambda name, pk, sk: (name + b'-cert', b, sk)))
 
 shutil.rmtree(tmp)
 for n in os.listdir(out):

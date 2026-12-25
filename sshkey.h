@@ -65,6 +65,8 @@ enum sshkey_types {
 	KEY_DSA_CERT_V00,
 	KEY_MLDSA44_ED25519,
 	KEY_MLDSA44_ED25519_CERT,
+	KEY_MLDSA87_P384,
+	KEY_MLDSA87_P384_CERT,
 	KEY_UNSPEC
 };
 
@@ -104,12 +106,14 @@ struct sshkey_cert {
 struct sshkey {
 	int	 type;
 	int	 flags;
-	EVP_PKEY *pkey;		/* RSA, DSA and ECDSA keys */
+	EVP_PKEY *pkey;		/* RSA, DSA, ECDSA; KEY_MLDSA87_P384's P-384 */
 	int	 ecdsa_nid;	/* NID of curve */
 	u_char	*ed25519_sk;
 	u_char	*ed25519_pk;
 	u_char	*mldsa_ed25519_sk;	/* KEY_MLDSA44_ED25519 */
 	u_char	*mldsa_ed25519_pk;
+	u_char	*mldsa87_sk;		/* KEY_MLDSA87_P384 */
+	u_char	*mldsa87_pk;
 	struct sshkey_cert *cert;
 };
 
@@ -127,6 +131,16 @@ struct sshkey {
 #define	MLDSA44_SEEDBYTES	32
 #define	MLDSA44_ED25519_PK_SZ	(MLDSA44_PUBLICKEYBYTES + ED25519_PK_SZ)
 #define	MLDSA44_ED25519_SK_SZ	(MLDSA44_SEEDBYTES + 32)
+
+/*
+ * ssh-mldsa87-p384 (OpenSSH after 10.6, draft-ietf-sshm-composite-sigs-01):
+ * the public key is the ML-DSA-87 public key followed by the P-384 point,
+ * the private key the 32-byte ML-DSA-87 seed followed by the P-384 private
+ * number, the P-384 parts encoded as in ECDSA keys. The number varies in
+ * length, so only the ML-DSA parts have a fixed size.
+ */
+#define	MLDSA87_PUBLICKEYBYTES	2592
+#define	MLDSA87_SEEDBYTES	32
 
 struct sshkey	*sshkey_new(int);
 int		 sshkey_add_private(struct sshkey *);

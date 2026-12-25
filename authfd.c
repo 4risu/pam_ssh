@@ -501,6 +501,8 @@ ssh_add_identity_constrained(AuthenticationConnection *auth, Key *key,
 	case KEY_DSA_CERT_V00:
 	case KEY_ECDSA:
 	case KEY_ECDSA_CERT:
+	case KEY_MLDSA87_P384:
+	case KEY_MLDSA87_P384_CERT:
 #endif
 	case KEY_ED25519:
 	case KEY_ED25519_CERT:

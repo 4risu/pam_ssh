@@ -99,6 +99,9 @@ static const struct keytype keytypes[] = {
 #  ifdef OPENSSL_HAS_NISTP521
 	{ "ecdsa-sha2-nistp521", "ECDSA", KEY_ECDSA, NID_secp521r1, 0 },
 #  endif /* OPENSSL_HAS_NISTP521 */
+	{ "ssh-mldsa87-p384", "MLDSA87-P384", KEY_MLDSA87_P384, 0, 0 },
+	{ "ssh-mldsa87-p384-cert", "MLDSA87-P384-CERT",
+	    KEY_MLDSA87_P384_CERT, 0, 1 },
 # endif /* OPENSSL_HAS_ECC */
 	{ "ssh-rsa-cert-v01@openssh.com", "RSA-CERT", KEY_RSA_CERT, 0, 1 },
 	{ "ssh-dss-cert-v01@openssh.com", "DSA-CERT", KEY_DSA_CERT, 0, 1 },
@@ -334,6 +337,8 @@ sshkey_type_plain(int type)
 		return KEY_ED25519;
 	case KEY_MLDSA44_ED25519_CERT:
 		return KEY_MLDSA44_ED25519;
+	case KEY_MLDSA87_P384_CERT:
+		return KEY_MLDSA87_P384;
 	default:
 		return type;
 	}
@@ -756,6 +761,134 @@ ec_put_pkey_point(struct sshbuf *b, const struct sshkey *k)
 	EC_GROUP_free(group);
 	return r;
 }
+
+/*
+ * The public and the private part of an ssh-mldsa87-p384 key are one string
+ * each: the ML-DSA-87 half, then the P-384 half as in ECDSA keys. sshkey_new()
+ * sets ecdsa_nid for these keys, so the ECDSA functions above apply to the
+ * P-384 half, which is in k->pkey.
+ */
+static int
+mldsa87_p384_put_public(struct sshbuf *b, const struct sshkey *k)
+{
+	struct sshbuf *pk;
+	int r;
+
+	if (k->mldsa87_pk == NULL || k->pkey == NULL)
+		return SSH_ERR_INVALID_ARGUMENT;
+	if ((pk = sshbuf_new()) == NULL)
+		return SSH_ERR_ALLOC_FAIL;
+	if ((r = sshbuf_put(pk, k->mldsa87_pk, MLDSA87_PUBLICKEYBYTES)) == 0 &&
+	    (r = ec_put_pkey_point(pk, k)) == 0)
+		r = sshbuf_put_stringb(b, pk);
+	sshbuf_free(pk);
+	return r;
+}
+
+static int
+mldsa87_p384_put_private(struct sshbuf *b, const struct sshkey *k)
+{
+	struct sshbuf *sk = NULL;
+	BIGNUM *exponent = NULL;
+	int r;
+
+	if (k->mldsa87_sk == NULL)
+		return SSH_ERR_INVALID_ARGUMENT;
+	if ((r = pkey_get_bn(k->pkey, OSSL_PKEY_PARAM_PRIV_KEY,
+	    &exponent)) != 0)
+		return r;
+	if ((sk = sshbuf_new()) == NULL) {
+		r = SSH_ERR_ALLOC_FAIL;
+		goto out;
+	}
+	if ((r = sshbuf_put(sk, k->mldsa87_sk, MLDSA87_SEEDBYTES)) != 0 ||
+	    (r = sshbuf_put_bignum2(sk, exponent)) != 0 ||
+	    (r = sshbuf_put_stringb(b, sk)) != 0)
+		goto out;
+	r = 0;
+ out:
+	BN_clear_free(exponent);
+	sshbuf_free(sk);
+	return r;
+}
+
+/* Read the public part into the new key k. */
+static int
+mldsa87_p384_get_public(struct sshbuf *b, struct sshkey *k)
+{
+	struct sshbuf *pk = NULL;
+	EC_GROUP *group = NULL;
+	EC_POINT *point = NULL;
+	int r;
+
+	if ((r = sshbuf_froms(b, &pk)) != 0)
+		return r;
+	if ((group = EC_GROUP_new_by_curve_name(k->ecdsa_nid)) == NULL) {
+		r = SSH_ERR_EC_CURVE_INVALID;
+		goto out;
+	}
+	if ((point = EC_POINT_new(group)) == NULL ||
+	    (k->mldsa87_pk = calloc(1, MLDSA87_PUBLICKEYBYTES)) == NULL) {
+		r = SSH_ERR_ALLOC_FAIL;
+		goto out;
+	}
+	if (sshbuf_get(pk, k->mldsa87_pk, MLDSA87_PUBLICKEYBYTES) != 0 ||
+	    sshbuf_get_ec(pk, point, group) != 0 || sshbuf_len(pk) != 0) {
+		r = SSH_ERR_INVALID_FORMAT;
+		goto out;
+	}
+	if ((r = sshkey_ec_validate_public(group, point)) != 0 ||
+	    (r = ec_pkey(k->ecdsa_nid, group, point, NULL, &k->pkey)) != 0)
+		goto out;
+	r = 0;
+ out:
+	EC_POINT_free(point);
+	EC_GROUP_free(group);
+	sshbuf_free(pk);
+	return r;
+}
+
+/* Read the private part into k, which has the public part. */
+static int
+mldsa87_p384_get_private(struct sshbuf *b, struct sshkey *k)
+{
+	struct sshbuf *sk = NULL;
+	EC_GROUP *group = NULL;
+	EC_POINT *point = NULL;
+	BIGNUM *exponent = NULL;
+	EVP_PKEY *pkey = NULL;
+	int r;
+
+	if ((r = sshbuf_froms(b, &sk)) != 0)
+		return r;
+	if ((group = EC_GROUP_new_by_curve_name(k->ecdsa_nid)) == NULL) {
+		r = SSH_ERR_EC_CURVE_INVALID;
+		goto out;
+	}
+	if ((exponent = BN_secure_new()) == NULL ||
+	    (k->mldsa87_sk = calloc(1, MLDSA87_SEEDBYTES)) == NULL) {
+		r = SSH_ERR_ALLOC_FAIL;
+		goto out;
+	}
+	if (sshbuf_get(sk, k->mldsa87_sk, MLDSA87_SEEDBYTES) != 0 ||
+	    sshbuf_get_bignum2(sk, exponent) != 0 || sshbuf_len(sk) != 0) {
+		r = SSH_ERR_INVALID_FORMAT;
+		goto out;
+	}
+	if ((r = sshkey_ec_validate_private(group, exponent)) != 0 ||
+	    (r = ec_pkey_point(k->pkey, group, &point)) != 0 ||
+	    (r = ec_pkey(k->ecdsa_nid, group, point, exponent, &pkey)) != 0)
+		goto out;
+	EVP_PKEY_free(k->pkey);
+	k->pkey = pkey;
+	r = 0;
+ out:
+	BN_clear_free(exponent);
+	EC_POINT_free(point);
+	EC_GROUP_free(group);
+	sshbuf_free(sk);
+	return r;
+}
 # endif /* OPENSSL_HAS_ECC */
 
 /*
@@ -793,6 +926,8 @@ sshkey_new(int type)
 	k->ed25519_pk = NULL;
 	k->mldsa_ed25519_sk = NULL;
 	k->mldsa_ed25519_pk = NULL;
+	k->mldsa87_sk = NULL;
+	k->mldsa87_pk = NULL;
 	switch (k->type) {
 #ifdef WITH_OPENSSL
 	case KEY_RSA:
@@ -805,6 +940,12 @@ sshkey_new(int type)
 	case KEY_ECDSA_CERT:
 		/* k->pkey is built once the key's numbers are read */
 		break;
+# ifdef OPENSSL_HAS_ECC
+	case KEY_MLDSA87_P384:
+	case KEY_MLDSA87_P384_CERT:
+		k->ecdsa_nid = NID_secp384r1;
+		break;
+# endif /* OPENSSL_HAS_ECC */
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
 	case KEY_ED25519_CERT:
@@ -843,6 +984,8 @@ sshkey_add_private(struct sshkey *k)
 	case KEY_DSA_CERT:
 	case KEY_ECDSA:
 	case KEY_ECDSA_CERT:
+	case KEY_MLDSA87_P384:
+	case KEY_MLDSA87_P384_CERT:
 		/* the private numbers go into k->pkey when it is rebuilt */
 		break;
 #endif /* WITH_OPENSSL */
@@ -891,6 +1034,21 @@ sshkey_free(struct sshkey *k)
 	case KEY_ECDSA_CERT:
 		EVP_PKEY_free(k->pkey);
 		k->pkey = NULL;
+		break;
+	case KEY_MLDSA87_P384:
+	case KEY_MLDSA87_P384_CERT:
+		EVP_PKEY_free(k->pkey);
+		k->pkey = NULL;
+		if (k->mldsa87_pk) {
+			explicit_bzero(k->mldsa87_pk, MLDSA87_PUBLICKEYBYTES);
+			free(k->mldsa87_pk);
+			k->mldsa87_pk = NULL;
+		}
+		if (k->mldsa87_sk) {
+			explicit_bzero(k->mldsa87_sk, MLDSA87_SEEDBYTES);
+			free(k->mldsa87_sk);
+			k->mldsa87_sk = NULL;
+		}
 		break;
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
@@ -2085,6 +2243,21 @@ sshkey_from_blob_internal(const u_char *blob, size_t blen,
 		sshkey_dump_ec_point(group, q);
 #endif
 		break;
+	case KEY_MLDSA87_P384_CERT:
+		/* Skip nonce */
+		if (sshbuf_get_string_direct(b, NULL, NULL) != 0) {
+			ret = SSH_ERR_INVALID_FORMAT;
+			goto out;
+		}
+		/* FALLTHROUGH */
+	case KEY_MLDSA87_P384:
+		if ((key = sshkey_new(type)) == NULL) {
+			ret = SSH_ERR_ALLOC_FAIL;
+			goto out;
+		}
+		if ((ret = mldsa87_p384_get_public(b, key)) != 0)
+			goto out;
+		break;
 # endif /* OPENSSL_HAS_ECC */
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519_CERT:
@@ -2286,6 +2459,11 @@ sshkey_to_certified(struct sshkey *k, int legacy)
 		if (legacy)
 			return SSH_ERR_INVALID_ARGUMENT;
 		newtype = KEY_MLDSA44_ED25519_CERT;
+		break;
+	case KEY_MLDSA87_P384:
+		if (legacy)
+			return SSH_ERR_INVALID_ARGUMENT;
+		newtype = KEY_MLDSA87_P384_CERT;
 		break;
 	default:
 		return SSH_ERR_INVALID_ARGUMENT;
@@ -2604,6 +2782,21 @@ sshkey_private_serialize(const struct sshkey *key, struct sshbuf *b)
 		    (r = sshbuf_put_bignum2(b, priv_key)) != 0)
 			goto out;
 		break;
+	case KEY_MLDSA87_P384:
+		if ((r = mldsa87_p384_put_public(b, key)) != 0 ||
+		    (r = mldsa87_p384_put_private(b, key)) != 0)
+			goto out;
+		break;
+	case KEY_MLDSA87_P384_CERT:
+		/* no copy of the public key, as for ssh-mldsa44-ed25519 */
+		if (key->cert == NULL || sshbuf_len(key->cert->certblob) == 0) {
+			r = SSH_ERR_INVALID_ARGUMENT;
+			goto out;
+		}
+		if ((r = sshbuf_put_stringb(b, key->cert->certblob)) != 0 ||
+		    (r = mldsa87_p384_put_private(b, key)) != 0)
+			goto out;
+		break;
 # endif /* OPENSSL_HAS_ECC */
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
@@ -2791,6 +2984,28 @@ sshkey_private_deserialize(struct sshbuf *buf, struct sshkey **kp)
 		EVP_PKEY_free(k->pkey);
 		k->pkey = pkey;
 		pkey = NULL;
+		break;
+	case KEY_MLDSA87_P384:
+		if ((k = sshkey_new_private(type)) == NULL) {
+			r = SSH_ERR_ALLOC_FAIL;
+			goto out;
+		}
+		if ((r = mldsa87_p384_get_public(buf, k)) != 0 ||
+		    (r = mldsa87_p384_get_private(buf, k)) != 0)
+			goto out;
+		break;
+	case KEY_MLDSA87_P384_CERT:
+		/* The public key comes from the certificate only */
+		if ((r = sshbuf_get_string_direct(buf, &cert, &len)) != 0 ||
+		    (r = sshkey_from_blob(cert, len, &k)) != 0)
+			goto out;
+		if (k->type != type) {
+			r = SSH_ERR_KEY_CERT_MISMATCH;
+			goto out;
+		}
+		if ((r = sshkey_add_private(k)) != 0 ||
+		    (r = mldsa87_p384_get_private(buf, k)) != 0)
+			goto out;
 		break;
 # endif /* OPENSSL_HAS_ECC */
 	case KEY_RSA:
@@ -3689,6 +3904,7 @@ sshkey_parse_private_fileblob_type(struct sshbuf *blob, int type,
 #endif /* WITH_OPENSSL */
 	case KEY_ED25519:
 	case KEY_MLDSA44_ED25519:
+	case KEY_MLDSA87_P384:
 		return sshkey_parse_private2(blob, type, passphrase,
 		    keyp, commentp);
 	case KEY_UNSPEC:

@@ -146,8 +146,9 @@ The traditional SSH keys
 .Pa ~/.ssh/id_dsa ,
 .Pa ~/.ssh/id_ecdsa ,
 .Pa ~/.ssh/id_ed25519 ,
+.Pa ~/.ssh/id_mldsa44_ed25519 ,
 and
-.Pa ~/.ssh/id_mldsa44_ed25519
+.Pa ~/.ssh/id_mldsa87_p384
 are considered as the default SSH session keys.
 Nonetheless,
 extra user SSH session keys can be
@@ -296,6 +297,7 @@ and its friends.
 .It Pa ~/.ssh/id_ecdsa
 .It Pa ~/.ssh/id_ed25519
 .It Pa ~/.ssh/id_mldsa44_ed25519
+.It Pa ~/.ssh/id_mldsa87_p384
 Contains the traditional private key for authentication.
 These files contain sensitive data
 and should be readable by the user but not accessible by others:

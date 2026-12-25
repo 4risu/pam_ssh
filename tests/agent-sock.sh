@@ -35,13 +35,17 @@ chmod 600 "$tmp/home/.ssh/id_"*
 ln -s ../id_ecdsa "$tmp/home/.ssh/login-keys.d/id_ecdsa"
 keys="ecdsa-sha2-nistp384
 ssh-ed25519"
-if ssh -Q key 2>/dev/null | grep -qx ssh-mldsa44-ed25519; then
-	cp "$fixtures/k_mldsa44-ed25519_openssh" \
-	    "$tmp/home/.ssh/id_mldsa44_ed25519"
-	chmod 600 "$tmp/home/.ssh/id_mldsa44_ed25519"
-	keys="$keys
-ssh-mldsa44-ed25519"
-fi
+# an agent that does not know a type refuses that key, but gets the others
+for t in mldsa44-ed25519 mldsa87-p384; do
+	id=$tmp/home/.ssh/id_$(echo $t | tr - _)
+	cp "$fixtures/k_${t}_openssh" "$id" && chmod 600 "$id" || exit 99
+	if ssh -Q key 2>/dev/null | grep -qx "ssh-$t"; then
+		keys="$keys
+ssh-$t"
+	else
+		echo "no ssh-$t in this OpenSSH: the agent must refuse it"
+	fi
+done
 LC_ALL=C; export LC_ALL	# pamtest sorts the agent's keys
 keys=$(printf '%s\n' "$keys" | sort)
 sock=$tmp/home/.ssh/agent.sock	# %h/.ssh/agent.sock in the namespace

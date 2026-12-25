@@ -30,6 +30,17 @@ wrong passphrase k_mldsa44-ed25519_openssh: load: incorrect passphrase supplied 
 ser k_mldsa44-ed25519_plain: ok ssh-mldsa44-ed25519 ba1cfc0a3f3926896d5ccdbde162bbc0566748442ee97cbacafb1cabcaabff5a
 ser k_mldsa44-ed25519_shortpk_plain: load: incorrect passphrase supplied to decrypt private key
 ser k_mldsa44-ed25519_shortsk_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa87-p384_badpoint_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa87-p384_cert_plain: ok ssh-mldsa87-p384-cert d87198aa9ca4d470e285b83c31411bd916d26134957256968d68b2733fc496e4
+ser k_mldsa87-p384_longpk_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa87-p384_longsk_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa87-p384_nopk_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa87-p384_openssh: ok ssh-mldsa87-p384 6f874b06c76e0e790c544dcbc007f4ba7c45ff48f4c1f27d9940838c6c6d563b
+wrong passphrase k_mldsa87-p384_openssh: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa87-p384_plain: ok ssh-mldsa87-p384 51913b810c27b760ac660e456148da15dc414832b38f218ed9c57f0b4ea0a411
+ser k_mldsa87-p384_shortpk_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa87-p384_shortseed_plain: load: incorrect passphrase supplied to decrypt private key
+ser k_mldsa87-p384_shortsk_plain: load: incorrect passphrase supplied to decrypt private key
 ser k_rsa2048_openssh: ok ssh-rsa 97276c67b9995383fe9310d9be58599d73be0e0614ad43b7e2aefde2136ecab2
 wrong passphrase k_rsa2048_openssh: load: incorrect passphrase supplied to decrypt private key
 ser k_rsa2048_pem: ok ssh-rsa 7a10e1759d979e1f88189a1655fc14eb23dfc62da033f8f6e00a813b9d151fdb
@@ -65,6 +76,7 @@ blob cert_ecdsa521_on_ed25519.blob: ok ssh-ed25519-cert-v01@openssh.com
 blob cert_ecdsa521_on_rsa3072.blob: ok ssh-rsa-cert-v01@openssh.com
 blob cert_ed25519_on_ecdsa384.blob: ok ecdsa-sha2-nistp384-cert-v01@openssh.com
 blob cert_ed25519_on_ed25519.blob: ok ssh-ed25519-cert-v01@openssh.com
+blob cert_ed25519_on_mldsa87-p384.blob: ok ssh-mldsa87-p384-cert
 blob cert_ed25519_on_rsa3072.blob: ok ssh-rsa-cert-v01@openssh.com
 blob cert_rsa2048_rsa-sha2-512_on_ecdsa384.blob: from_blob: key type does not match
 blob cert_rsa2048_rsa-sha2-512_on_ed25519.blob: from_blob: key type does not match
@@ -84,6 +96,7 @@ blob pub_ecdsa521_pem.blob: ok ecdsa-sha2-nistp521
 blob pub_ecdsa521_pkcs8.blob: ok ecdsa-sha2-nistp521
 blob pub_ed25519_openssh.blob: ok ssh-ed25519
 blob pub_mldsa44-ed25519_openssh.blob: ok ssh-mldsa44-ed25519
+blob pub_mldsa87-p384_openssh.blob: ok ssh-mldsa87-p384
 blob pub_rsa2048_openssh.blob: ok ssh-rsa
 blob pub_rsa2048_pem.blob: ok ssh-rsa
 blob pub_rsa2048_pkcs8.blob: ok ssh-rsa
@@ -101,6 +114,7 @@ blob cert_ecdsa521_on_ed25519.badblob: from_blob: incorrect signature
 blob cert_ecdsa521_on_rsa3072.badblob: from_blob: incorrect signature
 blob cert_ed25519_on_ecdsa384.badblob: from_blob: incorrect signature
 blob cert_ed25519_on_ed25519.badblob: from_blob: incorrect signature
+blob cert_ed25519_on_mldsa87-p384.badblob: from_blob: incorrect signature
 blob cert_ed25519_on_rsa3072.badblob: from_blob: incorrect signature
 blob cert_rsa2048_rsa-sha2-512_on_ecdsa384.badblob: from_blob: key type does not match
 blob cert_rsa2048_rsa-sha2-512_on_ed25519.badblob: from_blob: key type does not match

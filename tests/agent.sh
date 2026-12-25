@@ -23,11 +23,13 @@ cd "$tmp" || exit 99
 
 keys="k_rsa2048_openssh k_rsa2048_pem k_rsa3072_pkcs8 k_ecdsa256_openssh
     k_ecdsa384_pem k_ecdsa521_pkcs8 k_ed25519_openssh"
-if ssh -Q key 2>/dev/null | grep -qx ssh-mldsa44-ed25519; then
-	keys="$keys k_mldsa44-ed25519_openssh"
-else
-	echo "no ssh-mldsa44-ed25519 in this OpenSSH: not testing it"
-fi
+for t in mldsa44-ed25519 mldsa87-p384; do
+	if ssh -Q key 2>/dev/null | grep -qx "ssh-$t"; then
+		keys="$keys k_${t}_openssh"
+	else
+		echo "no ssh-$t in this OpenSSH: not testing it"
+	fi
+done
 
 fail=0
 for k in $keys; do

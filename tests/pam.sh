@@ -3,8 +3,9 @@
 # puts a test home directory over the user's own, so ~/.ssh holds the test
 # keys; the real home directory is never touched. With the right
 # passphrase the login key must authenticate and the session's agent must
-# hold all keys (ML-DSA too where OpenSSH supports it); with a wrong one
-# authentication must fail.
+# hold all keys (ML-DSA too where OpenSSH supports it; where it does not,
+# the agent refuses that key and must still get the others); with a wrong
+# one authentication must fail.
 # Skipped without pamtest (needs pam_start_confdir(), Linux-PAM 1.4),
 # ssh-add, or unprivileged user and mount namespaces (unshare).
 
@@ -30,13 +31,16 @@ chmod 600 "$tmp/home/.ssh/id_"*
 ln -s ../id_ecdsa "$tmp/home/.ssh/login-keys.d/id_ecdsa"
 agentkeys="ecdsa-sha2-nistp384
 ssh-rsa"
-if ssh -Q key 2>/dev/null | grep -qx ssh-mldsa44-ed25519; then
-	cp "$fixtures/k_mldsa44-ed25519_openssh" \
-	    "$tmp/home/.ssh/id_mldsa44_ed25519"
-	chmod 600 "$tmp/home/.ssh/id_mldsa44_ed25519"
-	agentkeys="$agentkeys
-ssh-mldsa44-ed25519"
-fi
+for t in mldsa44-ed25519 mldsa87-p384; do
+	id=$tmp/home/.ssh/id_$(echo $t | tr - _)
+	cp "$fixtures/k_${t}_openssh" "$id" && chmod 600 "$id" || exit 99
+	if ssh -Q key 2>/dev/null | grep -qx "ssh-$t"; then
+		agentkeys="$agentkeys
+ssh-$t"
+	else
+		echo "no ssh-$t in this OpenSSH: the agent must refuse it"
+	fi
+done
 LC_ALL=C; export LC_ALL	# pamtest sorts the agent's keys
 agentkeys=$(printf '%s\n' "$agentkeys" | sort)
 printf 'auth required %s\nsession required %s\n' \
